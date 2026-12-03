@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>테스트</title>
+    <style>
+      body { font-family: sans-serif; padding: 16px; }
+      .ok { color: #1a7f37; }
+      .fail { color: #cf222e; }
+    </style>
+  </head>
+  <body>
+    <h1>테스트 결과</h1>
+    <p id="summary">실행 중...</p>
+    <ul id="list"></ul>
+    <script type="module">
+      import './all.js';
+      import { runAll } from './harness.js';
+      const { pass, fail, lines } = await runAll();
+      document.getElementById('summary').textContent = `통과 ${pass} / 실패 ${fail}`;
+      document.getElementById('list').innerHTML = lines
+        .map((l) => `<li class="${l.ok ? 'ok' : 'fail'}">${l.ok ? '✔' : '✘'} ${l.name}${l.error ? ' — ' + l.error : ''}</li>`)
+        .join('');
+    </script>
+  </body>
+</html>

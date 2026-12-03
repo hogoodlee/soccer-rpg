@@ -1,0 +1,1 @@
+document.querySelector('#app').textContent = '축구 선수 커리어 RPG — 준비 중';
