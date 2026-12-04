@@ -14,6 +14,30 @@ export function assertEqual(actual, expected, msg) {
   }
 }
 
+export function assertDeepEqual(actual, expected, msg) {
+  const a = JSON.stringify(actual);
+  const e = JSON.stringify(expected);
+  if (a !== e) {
+    throw new Error(msg ?? `expected ${e}, got ${a}`);
+  }
+}
+
+export function assertClose(actual, expected, tolerance, msg) {
+  if (Math.abs(actual - expected) > tolerance) {
+    throw new Error(msg ?? `expected ${expected} ±${tolerance}, got ${actual}`);
+  }
+}
+
+export function assertThrows(fn, msg = '예외가 발생해야 합니다.') {
+  let threw = false;
+  try {
+    fn();
+  } catch {
+    threw = true;
+  }
+  if (!threw) throw new Error(msg);
+}
+
 export async function runAll() {
   const lines = [];
   let pass = 0;
