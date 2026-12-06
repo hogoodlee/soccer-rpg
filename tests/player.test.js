@@ -68,14 +68,38 @@ test('생성: 4개 포지션 × 각 1,000명 — 총합 140과 모든 규칙을 
   }
 });
 
-test('생성: 주요 능력치 후보 중 숙련됨 1개 + 평균적임 1개가 있다', () => {
+test('생성: 주요 능력치 후보 중 숙련됨 2~3개 + 평균적임 1개가 있다', () => {
   for (const position of POSITION_IDS) {
-    for (let seed = 1; seed <= 200; seed++) {
+    const counts = new Set();
+    for (let seed = 1; seed <= 300; seed++) {
       const p = make({ position }, seed);
       const vals = POSITIONS[position].primaryAbilities.map((id) => p.abilities[id]);
-      assertEqual(vals.filter((v) => v >= 11 && v <= 14).length, 1);
+      const skilled = vals.filter((v) => v >= 11 && v <= 14).length;
+      counts.add(skilled);
+      assert(skilled >= 2 && skilled <= 3, `${position} seed=${seed}: 숙련됨 ${skilled}개`);
       assertEqual(vals.filter((v) => v >= 7 && v <= 10).length, 1);
     }
+    assertEqual(counts.size, 2, `${position}: 숙련됨 2개와 3개가 모두 나와야 함`);
+  }
+});
+
+test('신인: 어떤 능력치도 초기 상한(13)을 넘지 않고, 일반 능력치가 6에 몰리지 않는다', () => {
+  for (const position of POSITION_IDS) {
+    const mism = new Set(POSITIONS[position].mismatchAbilities);
+    let six = 0;
+    let base = 0;
+    for (let seed = 1; seed <= 500; seed++) {
+      const p = make({ position }, seed);
+      for (const id of ABILITY_IDS) {
+        const v = p.abilities[id];
+        assert(v <= INITIAL_RULES.skilledRange[1], `${position} ${id}=${v}`);
+        if (!mism.has(id) && v <= 6) {
+          base++;
+          if (v === 6) six++;
+        }
+      }
+    }
+    assert(six / base < 0.6, `${position}: 6의 비율 ${(six / base).toFixed(2)}`);
   }
 });
 

@@ -37,9 +37,7 @@ export const POSITIONS = {
     isGoalkeeper: true,
     primaryAbilities: ['reflexes', 'diving', 'handling', 'oneOnOne', 'aerial', 'kicking'],
     coreAbilities: ['positioning', 'composure', 'decisions', 'agility', 'jumping', 'balance'],
-    mismatchAbilities: [
-      'dribbling', 'crossing', 'shooting', 'shotPower', 'finishing', 'tackling', 'heading', 'pace',
-    ],
+    mismatchAbilities: ['dribbling', 'shooting', 'shotPower', 'finishing', 'tackling', 'heading'],
   },
 };
 

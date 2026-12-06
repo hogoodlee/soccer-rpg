@@ -76,12 +76,12 @@ export function createPlayer(input, rng) {
   const pos = POSITIONS[spec.position];
   const R = INITIAL_RULES;
 
-  // 1) 주요 능력치 2개를 뽑아 하나는 숙련됨, 하나는 평균적임으로 (5-1)
-  const [skilledId, averageId] = rng.shuffle(pos.primaryAbilities).slice(0, 2);
-  const fixed = {
-    [skilledId]: rng.int(R.skilledRange[0], R.skilledRange[1]),
-    [averageId]: rng.int(R.averageRange[0], R.averageRange[1]),
-  };
+  // 1) 주요 능력치를 뽑아 일부는 숙련됨(2~3개), 하나는 평균적임으로 (5-1)
+  const skilledCount = rng.int(R.skilledCount[0], R.skilledCount[1]);
+  const picked = rng.shuffle(pos.primaryAbilities).slice(0, skilledCount + 1);
+  const fixed = {};
+  for (const id of picked.slice(0, skilledCount)) fixed[id] = rng.int(R.skilledRange[0], R.skilledRange[1]);
+  fixed[picked[skilledCount]] = rng.int(R.averageRange[0], R.averageRange[1]);
 
   // 2) 맞지 않는 능력치 중 일부는 형편없음 범위로 고정
   const poorIds = new Set(rng.shuffle(pos.mismatchAbilities).slice(0, R.minPoorCount));
@@ -103,7 +103,7 @@ export function createPlayer(input, rng) {
     }
     slots.push({ key: id, min: range[0], max: range[1], weight });
   }
-  const target = R.totalSum - fixed[skilledId] - fixed[averageId];
+  const target = R.totalSum - Object.values(fixed).reduce((a, b) => a + b, 0);
   const rest = allocateToTarget(slots, target, rng);
 
   const abilities = {};
@@ -199,7 +199,9 @@ export function validateInitialPlayer(player) {
       errors.push(`일반 능력치 ${id}=${v} 범위 위반`);
     }
   }
-  if (skilled !== 1) errors.push(`숙련됨 주요 능력치가 ${skilled}개 (필요 1개)`);
+  if (skilled < R.skilledCount[0] || skilled > R.skilledCount[1]) {
+    errors.push(`숙련됨 주요 능력치가 ${skilled}개 (필요 ${R.skilledCount[0]}~${R.skilledCount[1]}개)`);
+  }
   if (average !== 1) errors.push(`평균적임 주요 능력치가 ${average}개 (필요 1개)`);
   if (poor < R.minPoorCount) errors.push(`형편없음 능력치가 ${poor}개 (최소 ${R.minPoorCount}개)`);
 
