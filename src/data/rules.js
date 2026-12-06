@@ -4,7 +4,8 @@
 export const INITIAL_RULES = {
   totalSum: 140, // 첫 시작 능력치 총합
   skilledCount: [2, 3], // 숙련됨 주요 능력치 개수 (신인: 2~3개)
-  skilledRange: [11, 13], // 숙련됨 (신인이므로 초기 상한 13, 14는 성장으로 도달)  averageRange: [7, 10], // 평균적임 (주요 능력치 1개)
+  skilledRange: [11, 13], // 숙련됨 (신인이므로 초기 상한 13, 14는 성장으로 도달)
+  averageRange: [7, 10], // 평균적임 (주요 능력치 정확히 1개)
   baseRange: [3, 6], // 기초적임 (나머지 능력치)
   mismatchRange: [1, 3], // 포지션과 맞지 않는 능력치
   poorRange: [1, 2], // 형편없음 (맞지 않는 능력치 중 일부는 반드시 이 범위)
