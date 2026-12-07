@@ -1,3 +1,3 @@
-import { mountDevPanel } from './ui/devPanel.js';
+import { mountApp } from './ui/app.js';
 
-mountDevPanel(document.querySelector('#app'));
+mountApp(document.querySelector('#app'));
