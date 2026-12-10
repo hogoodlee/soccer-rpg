@@ -6,3 +6,5 @@ import './player.test.js';
 import './save.test.js';
 import './storage.test.js';
 import './format.test.js';
+import './growth.test.js';
+import './match.test.js';

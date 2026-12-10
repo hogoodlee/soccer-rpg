@@ -63,3 +63,15 @@ test('표시: 선수 요약 문장과 포지션 카드 문구, 저장 시각', (
   assertEqual(formatSavedAt('쓰레기'), '알 수 없음');
   assert(formatSavedAt('2026-02-01T10:30:00.000Z').length > 0);
 });
+
+test('표시: 경기 결과·확률·굴림 방식 문구', async () => {
+  const { outcomeLabel, formatPercent, modeLabel } = await import('../src/ui/format.js');
+  assertEqual(outcomeLabel('win'), '승');
+  assertEqual(outcomeLabel('draw'), '무');
+  assertEqual(outcomeLabel('loss'), '패');
+  assertEqual(formatPercent(0.4166), '42%');
+  assertEqual(formatPercent(0.05), '5%');
+  assertEqual(modeLabel('advantage'), '이점');
+  assertEqual(modeLabel('disadvantage'), '불리점');
+  assertEqual(modeLabel('normal'), '');
+});

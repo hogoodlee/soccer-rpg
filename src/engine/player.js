@@ -5,7 +5,12 @@ import { POSITIONS } from '../data/positions.js';
 import { INITIAL_RULES, BODY_RULES, POTENTIAL_RULES, INPUT_RULES } from '../data/rules.js';
 import { allocateToTarget } from './allocate.js';
 
-export const PLAYER_SCHEMA_VERSION = 1;
+export const PLAYER_SCHEMA_VERSION = 2;
+
+/** 경기 누적 기록 (기획서 8-5) */
+export function emptyStats() {
+  return { appearances: 0, minutes: 0, goals: 0, assists: 0, ratingSum: 0 };
+}
 
 /** 골키퍼 여부는 별도 저장 없이 포지션에서 암묵적으로 정해진다. (기획서 5-1) */
 export function isGoalkeeper(player) {
@@ -139,6 +144,7 @@ export function createPlayer(input, rng) {
     abilities,
     potentials, // 숨김 값: 화면에 직접 표시하지 않는다. (7-1)
     potentialTier: tier.id, // 숨김 값
+    initialAbilities: { ...abilities }, // 성장량(+N) 표시의 기준
     level: 1,
     exp: 0,
     freePoints: 0,
@@ -152,6 +158,8 @@ export function createPlayer(input, rng) {
     salary: 0,
     awards: [],
     transfers: [],
+    stats: emptyStats(),
+    matchHistory: [],
   };
 }
 

@@ -25,3 +25,11 @@ export function el(tag, props = {}, ...children) {
   }
   return node;
 }
+
+/** 이름 — 점선 — 값 한 줄 (프로필, 경기 전 기록 등에서 공용) */
+export function kvRow(label, value) {
+  return el('li', { class: 'kv' },
+    el('span', { class: 'k' }, label),
+    el('span', { class: 'dots', 'aria-hidden': 'true' }),
+    el('span', { class: 'v' }, value));
+}

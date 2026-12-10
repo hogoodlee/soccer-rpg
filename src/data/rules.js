@@ -49,3 +49,24 @@ export const INPUT_RULES = {
   feet: ['left', 'right'],
   nameMaxLength: 20,
 };
+
+/** 경기 규칙 (기획서 8장) — 수치는 모두 밸런싱 대상 */
+export const MATCH_RULES = {
+  phases: 18, // 경기당 공격 국면 수 (약 5분 간격)
+  baseGoalRate: 0.17, // 전력이 같을 때 한 국면이 득점으로 끝날 확률
+  goalRateRange: [0.06, 0.4],
+  chanceRate: 0.55, // 상대 공격이 슈팅까지 이어질 확률 (골키퍼 상황용)
+  homeRating: 55, // 우리 팀 전력
+  opponentRating: [45, 65], // 상대 팀 전력 범위
+  dcPerRatingGap: 8, // 상대 전력이 8 높을 때마다 난이도 +1
+  baseRating: 6.0, // 경기 평점 기본값
+  ratingScale: 0.6, // 선택지별 평점 가감에 곱하는 배율 (신인 평점이 과하게 높아지지 않게)
+  ratingRange: [1, 10],
+  winBonus: 0.3,
+  lossPenalty: -0.2,
+  // 극단 규칙: 기획서 4-2에서 "추후 결정"이던 부분의 임시안
+  criticalSuccess: 20, // 자연 주사위가 이 값이면 무조건 성공
+  criticalFail: 1, // 자연 주사위가 이 값이면 무조건 실패
+  criticalRatingBonus: 0.3, // 대성공/대실패 때 평점 가감
+  historyLimit: 40, // 저장해 둘 최근 경기 수
+};

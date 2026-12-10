@@ -101,12 +101,13 @@ test('직렬화: 잘못된 상태는 저장 자체를 거부한다', () => {
 
 test('마이그레이션: 옛 버전은 변환하고, 미래 버전·변환 불가·잘못된 변환은 거부한다', () => {
   const s = newGame();
-  const old = { ...JSON.parse(serialize(s)), schemaVersion: 0 };
-  const opts = { migrations: { 0: (d) => ({ ...d, schemaVersion: 1 }) }, currentVersion: 1 };
-  assertEqual(migrate(old, opts).schemaVersion, 1);
+  const prev = SAVE_VERSION - 1;
+  const old = { ...JSON.parse(serialize(s)), schemaVersion: prev };
+  const opts = { migrations: { [prev]: (d) => ({ ...d, schemaVersion: SAVE_VERSION }) }, currentVersion: SAVE_VERSION };
+  assertEqual(migrate(old, opts).schemaVersion, SAVE_VERSION);
   assertDeepEqual(deserialize(JSON.stringify(old), opts), s);
 
-  assertThrows(() => migrate({ ...old, schemaVersion: 2 }, opts)); // 미래 버전
-  assertThrows(() => migrate(old, { migrations: {}, currentVersion: 1 })); // 변환 함수 없음
-  assertThrows(() => migrate(old, { migrations: { 0: (d) => d }, currentVersion: 1 })); // 버전이 안 올라감
+  assertThrows(() => migrate({ ...old, schemaVersion: SAVE_VERSION + 1 }, opts)); // 미래 버전
+  assertThrows(() => migrate(old, { migrations: {}, currentVersion: SAVE_VERSION })); // 변환 함수 없음
+  assertThrows(() => migrate(old, { migrations: { [prev]: (d) => d }, currentVersion: SAVE_VERSION })); // 버전이 안 올라감
 });

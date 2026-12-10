@@ -1,39 +1,28 @@
-// 능력치 화면: 분야 탭 + 줄무늬 띠 위에 [번호표][이름][눈금 막대]가 한 줄로 붙어 있는 목록.
-// 값(번호표)은 이름 바로 왼쪽에 붙고, 같은 줄무늬 띠 위에 있어 이름과 헷갈리지 않는다.
+// 능력치 화면: 분야 탭 없이 27개 전부를 한 화면에 보여 준다.
+// 한 줄 = 이름 · 점선 · 색 숫자 · 성장량(+N). 숫자 색은 수준을 뜻하고, 위쪽 범례에서 확인한다.
 
 import { el } from './dom.js';
-import { abilityGroups } from './format.js';
+import { abilityGroups, TIERS, formatSigned } from './format.js';
 
-export function createAbilityView(player, initialCat, onCatChange) {
-  const groups = abilityGroups(player);
-  const tabs = el('div', { class: 'cats', role: 'tablist', 'aria-label': '능력치 분야' });
-  const list = el('ol', { class: 'rows', role: 'tabpanel' });
-  const buttons = new Map();
+function rowEl(r) {
+  const deltaClass = r.delta > 0 ? 'ab-d up' : r.delta < 0 ? 'ab-d down' : 'ab-d';
+  return el('li', { class: `ab t-${r.tier.id}` },
+    el('span', { class: 'ab-name' }, r.name),
+    el('span', { class: 'ab-dots', 'aria-hidden': 'true' }),
+    el('b', { class: 'ab-val' }, String(r.value)),
+    el('span', { class: 'vh' }, r.tier.label),
+    el('small', { class: deltaClass }, r.delta === 0 ? '' : formatSigned(r.delta)));
+}
 
-  function rowEl(r) {
-    return el('li', { class: `row t-${r.tier.id}` },
-      el('span', { class: 'num' }, String(r.value)),
-      el('span', { class: 'nm' }, el('b', {}, r.name), el('small', {}, r.tier.label)),
-      el('span', { class: 'bar', style: { '--v': String(r.value) } }, el('i')));
-  }
+export function createAbilityView(player) {
+  const legend = el('ul', { class: 'legend', 'aria-label': '숫자 색상 안내' },
+    TIERS.map((t) => el('li', { class: `t-${t.id}` }, el('i'), `${t.label} ${t.min}~${t.max}`)),
+    el('li', { class: 'legend-gain' }, el('b', {}, '+3'), '등록 이후 성장'));
 
-  function show(id) {
-    const g = groups.find((x) => x.id === id) ?? groups[0];
-    for (const [gid, btn] of buttons) {
-      const on = gid === g.id;
-      btn.setAttribute('aria-selected', String(on));
-      btn.className = on ? 'cat on' : 'cat';
-    }
-    list.replaceChildren(...g.rows.map(rowEl));
-    if (onCatChange) onCatChange(g.id);
-  }
+  const groups = abilityGroups(player).map((g) =>
+    el('section', { class: 'ag' },
+      el('h2', {}, g.label),
+      el('ol', {}, g.rows.map(rowEl))));
 
-  for (const g of groups) {
-    const btn = el('button', { type: 'button', class: 'cat', role: 'tab', onclick: () => show(g.id) },
-      el('span', {}, g.label), el('b', {}, String(g.total)));
-    buttons.set(g.id, btn);
-    tabs.append(btn);
-  }
-  show(initialCat);
-  return el('div', { class: 'abilities' }, tabs, list);
+  return el('div', { class: 'ability-view' }, legend, el('div', { class: 'groups' }, groups));
 }

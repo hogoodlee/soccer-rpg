@@ -1,19 +1,16 @@
 // 화면 전환, 저장, 알림을 맡는 컨트롤러
 
-import { createNewGame, withRng, serialize, deserialize } from '../engine/save.js';
+import { createNewGame, serialize, deserialize } from '../engine/save.js';
 import { createStorage } from '../engine/storage.js';
-import { check } from '../engine/dice.js';
-import { ABILITIES } from '../data/abilities.js';
+import { startMatch, chooseOption, continueMatch, dismissMatch } from '../engine/match.js';
 import { el } from './dom.js';
 import { createCreateScreen } from './createScreen.js';
 import { createPlayerScreen } from './playerScreen.js';
 import { downloadText, readFileAsText } from './files.js';
 
-const sign = (n) => (n >= 0 ? `+${n}` : `${n}`);
-
 export function mountApp(root) {
   const storage = createStorage();
-  const ui = { tab: 'abilities', abilityCat: 'physical', log: [] };
+  const ui = { tab: 'abilities', animateResult: false };
   let state = null;
   let mode = 'create';
 
@@ -55,14 +52,25 @@ export function mountApp(root) {
         }
         mode = 'player';
         ui.tab = 'abilities';
-        ui.abilityCat = 'physical';
-        ui.log = [];
+        ui.animateResult = false;
         autosave();
         render();
         toast('선수를 등록했습니다.');
         return null;
       },
     });
+  }
+
+  /** 경기 동작 공통 처리: 실행 → 자동 저장. 실패하면 알림을 띄우고 false를 돌려준다. */
+  function matchAction(fn) {
+    try {
+      fn(state);
+    } catch (e) {
+      toast(e.message, 'warn');
+      return false;
+    }
+    autosave();
+    return true;
   }
 
   const actions = {
@@ -79,7 +87,7 @@ export function mountApp(root) {
         return;
       }
       mode = 'player';
-      ui.log = [];
+      ui.animateResult = false;
       autosave();
       render();
       toast('파일을 불러왔습니다.');
@@ -90,14 +98,11 @@ export function mountApp(root) {
       toast('자동 저장을 삭제했습니다.');
       render();
     },
-    rollDice(abilityId, dc, advantage) {
-      const r = withRng(state, 'match', (rng) =>
-        check({ rng, ability: state.player.abilities[abilityId], dc, advantage }));
-      autosave();
-      const name = ABILITIES.find((a) => a.id === abilityId).name;
-      return `${name}: 주사위 ${r.rolls.join(', ')}에서 ${r.natural}, 보정 ${sign(r.abilityMod)}, 합계 ${r.total} (난이도 ${r.dc}) ${r.success ? '성공' : '실패'}`;
-    },
     storageInfo() { return { available: storage.available(), exists: storage.exists() }; },
+    startMatch: () => matchAction((s) => startMatch(s)),
+    chooseOption: (id) => matchAction((s) => chooseOption(s, id)),
+    continueMatch: () => matchAction((s) => continueMatch(s)),
+    finishMatch: () => matchAction((s) => dismissMatch(s)),
   };
 
   function playerScreen() {

@@ -1,23 +1,17 @@
-// 선수 화면: 머리말 + 하단 메뉴(능력치/프로필/저장)
+// 선수 화면: 머리말 + 하단 메뉴(능력치/경기/프로필/저장)
 
-import { el } from './dom.js';
+import { el, kvRow } from './dom.js';
 import { POSITIONS } from '../data/positions.js';
-import { ABILITIES } from '../data/abilities.js';
 import { BODY_RULES } from '../data/rules.js';
 import { pitchSvg } from './createScreen.js';
 import { createAbilityView } from './abilityView.js';
-import { playerSummary, starGrade, formatSavedAt, FOOT_LABEL, NATION_LABEL } from './format.js';
+import { createMatchScreen } from './matchScreen.js';
+import { playerSummary, starGrade, formatSavedAt, averageRating, FOOT_LABEL, NATION_LABEL } from './format.js';
 
-const TABS = [['abilities', '능력치'], ['profile', '프로필'], ['settings', '저장']];
-
-function kvRow(label, value) {
-  return el('li', { class: 'kv' },
-    el('span', { class: 'k' }, label),
-    el('span', { class: 'dots', 'aria-hidden': 'true' }),
-    el('span', { class: 'v' }, value));
-}
+const TABS = [['abilities', '능력치'], ['match', '경기'], ['profile', '프로필'], ['settings', '저장']];
 
 function profileView(p) {
+  const s = p.stats;
   return el('ul', { class: 'kvs' },
     kvRow('포지션', POSITIONS[p.position].name),
     kvRow('나이', `${p.age}세`),
@@ -29,13 +23,18 @@ function profileView(p) {
     kvRow('소속팀', p.team ?? '무소속'),
     kvRow('레벨', String(p.level)),
     kvRow('경험치', String(p.exp)),
+    kvRow('출장', `${s.appearances}경기`),
+    kvRow('득점', `${s.goals}골`),
+    kvRow('도움', `${s.assists}개`),
+    kvRow('평균 평점', averageRating(s)),
     kvRow('스타성', `${p.starPower}, ${starGrade(p.starPower)}`),
     kvRow('계약', p.contract ? '있음' : '없음'));
 }
 
 /**
- * @param {{ state:object, ui:{tab:string, abilityCat:string, log:string[]}, actions:object }} args
- * actions: openNewGame, exportSave, importFile(file), clearAutosave, rollDice(abilityId, dc, advantage), storageInfo
+ * @param {{ state:object, ui:{tab:string, animateResult:boolean}, actions:object }} args
+ * actions: openNewGame, exportSave, importFile(file), clearAutosave, storageInfo,
+ *          startMatch, chooseOption(id), continueMatch, finishMatch   (경기 동작은 성공하면 true)
  */
 export function createPlayerScreen({ state, ui, actions }) {
   const p = state.player;
@@ -58,13 +57,6 @@ export function createPlayerScreen({ state, ui, actions }) {
       },
     });
 
-    // 개발용 판정 도구 (5단계 경기 화면이 생기면 제거)
-    const ability = el('select', { class: 'line' }, ABILITIES.map((a) => el('option', { value: a.id, textContent: a.name })));
-    ability.value = 'shooting';
-    const dc = el('input', { class: 'line', type: 'number', min: 1, max: 40, value: 12 });
-    const adv = el('input', { type: 'checkbox' });
-    const results = el('ol', { class: 'results' }, ui.log.map((l) => el('li', {}, l)));
-
     return el('div', { class: 'panel' },
       el('h2', {}, '저장'),
       status,
@@ -73,22 +65,7 @@ export function createPlayerScreen({ state, ui, actions }) {
         el('label', { class: 'btn' }, '파일 불러오기', file),
         el('button', { type: 'button', class: 'btn warn', onclick: actions.clearAutosave }, '자동 저장 삭제')),
       el('div', { class: 'btns' },
-        el('button', { type: 'button', class: 'btn primary', onclick: actions.openNewGame }, '새 선수 등록')),
-      el('details', { class: 'dev' },
-        el('summary', {}, '개발용 판정 도구'),
-        el('p', { class: 'hint' }, '내보내기, 굴리기, 그 파일 불러오기, 굴리기 순서로 눌러 같은 결과가 나오면 정상입니다.'),
-        el('label', { class: 'field' }, el('span', { class: 'fname' }, '능력치'), ability),
-        el('label', { class: 'field' }, el('span', { class: 'fname' }, '난이도'), dc),
-        el('label', { class: 'check' }, adv, '이점 굴림'),
-        el('div', { class: 'btns' },
-          el('button', {
-            type: 'button', class: 'btn',
-            onclick: () => {
-              ui.log = [actions.rollDice(ability.value, Number(dc.value), adv.checked), ...ui.log].slice(0, 6);
-              showTab('settings');
-            },
-          }, '굴리기')),
-        results));
+        el('button', { type: 'button', class: 'btn primary', onclick: actions.openNewGame }, '새 선수 등록')));
   }
 
   function showTab(id) {
@@ -96,11 +73,13 @@ export function createPlayerScreen({ state, ui, actions }) {
     for (const [tid, b] of navButtons) {
       if (tid === id) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
+      if (tid === 'match') b.className = state.match ? 'live' : ''; // 경기가 열려 있으면 점 표시
     }
     content.replaceChildren(
-      id === 'abilities' ? createAbilityView(p, ui.abilityCat, (c) => { ui.abilityCat = c; })
-        : id === 'profile' ? profileView(p)
-          : settingsView());
+      id === 'abilities' ? createAbilityView(p)
+        : id === 'match' ? createMatchScreen({ state, ui, actions, rerender: () => showTab('match') })
+          : id === 'profile' ? profileView(p)
+            : settingsView());
   }
 
   const nav = el('nav', { class: 'nav', 'aria-label': '메뉴' });

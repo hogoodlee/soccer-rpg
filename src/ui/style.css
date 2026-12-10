@@ -158,7 +158,7 @@ input[type="range"]::-moz-range-thumb {
 
 .nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
-  display: grid; grid-template-columns: repeat(3, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   background: var(--deep); border-top: 2px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -167,38 +167,24 @@ input[type="range"]::-moz-range-thumb {
 .nav button[aria-current="page"]::before { content: ""; position: absolute; left: 18%; right: 18%; top: -2px; height: 4px; background: var(--bib); }
 .content { min-width: 0; }
 
-/* 능력치: 분야 탭 */
-.cats { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 2px solid var(--line); }
-.cat {
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 54px; padding: 0 4px; border: 0; border-right: 2px solid var(--line);
-  background: transparent; color: var(--chalk); font-size: 15px; font-weight: 700;
-}
-.cat:last-child { border-right: 0; }
-.cat b { font: 700 22px/1 var(--num); color: var(--dim); }
-.cat.on { background: var(--chalk); color: var(--deep); }
-.cat.on b { color: var(--deep); }
-
-/* 능력치 행: [번호표][이름][눈금 막대] 가 한 줄무늬 띠 위에 붙어 있다 */
-.row {
-  display: grid; grid-template-columns: 48px minmax(0, 1fr) minmax(72px, 36%); align-items: center; gap: 12px;
-  min-height: 60px; padding: 8px 16px 8px 12px; background: var(--stripe-a);
-}
-.row:nth-child(even) { background: var(--stripe-b); }
-.row:hover, .row:active { background: var(--stripe-hi); }
-.num {
-  display: grid; place-items: center; height: 44px; border-radius: 3px;
-  font: 700 30px/1 var(--num); color: var(--deep); background: var(--tier, var(--t-basic));
-}
-.nm { display: flex; flex-direction: column; min-width: 0; }
-.nm b { font-size: 17px; font-weight: 700; line-height: 1.3; }
-.nm small { font-size: 13px; color: var(--dim); line-height: 1.3; }
-.bar { position: relative; display: block; height: 12px; overflow: hidden; border-radius: 1px; background: var(--faint); }
-.bar i { display: block; height: 100%; width: calc(var(--v) * 5%); background: var(--tier, var(--t-basic)); }
-.bar::after {
-  content: ""; position: absolute; inset: 0;
-  background: repeating-linear-gradient(to right, transparent 0, transparent calc(5% - 1.5px), rgba(17, 47, 32, 0.85) calc(5% - 1.5px), rgba(17, 47, 32, 0.85) 5%);
-}
+/* 능력치: 한 화면에 전부. 이름 · 점선 · 색 숫자 · 성장량(+N) */
+.ability-view { --up: #7be0a4; --down: #ff8a7a; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 16px 16px 4px; font-size: 13px; color: var(--dim); }
+.legend li { display: flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 50%; background: var(--tier); }
+.legend-gain b { font: 700 15px/1 var(--num); color: var(--up); }
+.groups { columns: 230px 3; column-gap: 28px; padding: 10px 16px 28px; }
+.ag { break-inside: avoid; margin: 0 0 20px; }
+.ag h2 { margin: 0 0 6px; padding-bottom: 6px; border-bottom: 2px solid var(--line); font: 400 17px/1.2 var(--display); }
+.ab { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 8px; background: var(--stripe-a); }
+.ab:nth-child(even) { background: var(--stripe-b); }
+.ab-name { font-size: 16px; white-space: nowrap; }
+.ab-dots { flex: 1; min-width: 12px; border-bottom: 2px dotted rgba(238, 240, 228, 0.28); transform: translateY(3px); }
+.ab-val { min-width: 1.5em; text-align: right; font: 700 26px/1 var(--num); color: var(--tier, var(--t-basic)); }
+.ab-d { width: 2.6em; font: 700 14px/1 var(--num); }
+.ab-d.up { color: var(--up); }
+.ab-d.down { color: var(--down); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .t-terrible { --tier: var(--t-terrible); }
 .t-basic { --tier: var(--t-basic); }
 .t-average { --tier: var(--t-average); }
@@ -252,3 +238,70 @@ input[type="range"]::-moz-range-thumb {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ---------- 경기 ---------- */
+.nav button.live::after { content: ""; position: absolute; top: 14px; right: calc(50% - 30px); width: 8px; height: 8px; border-radius: 50%; background: var(--bib); }
+.match { display: grid; gap: 22px; padding: 18px 16px 32px; --up: #7be0a4; --down: #ff8a7a; }
+.match h2 { font: 400 20px/1.25 var(--display); margin-bottom: 8px; }
+.btn.wide { width: 100%; min-height: 56px; font-size: 20px; margin-top: 14px; }
+
+.board { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px 10px; padding: 14px 12px 12px; background: var(--stripe-a); border: 2px solid var(--line); }
+.board .team { font: 400 16px/1.25 var(--display); word-break: keep-all; }
+.board .team.away { text-align: right; }
+.board .score { font: 700 46px/1 var(--num); text-align: center; white-space: nowrap; }
+.board .clock { grid-column: 1 / -1; text-align: center; color: var(--dim); font: 700 20px/1 var(--num); }
+
+.sit .prompt { font-size: 18px; line-height: 1.6; }
+.fit { margin-top: 8px; font-size: 14px; }
+.fit.up { color: var(--up); }
+.fit.down { color: var(--down); }
+.opts { display: grid; gap: 10px; margin-top: 16px; }
+.opt { display: grid; gap: 4px; width: 100%; padding: 12px 14px; text-align: left; border: 2px solid var(--line); border-radius: 4px; background: transparent; color: var(--chalk); }
+.opt:hover, .opt:active { border-color: var(--chalk); background: var(--stripe-a); }
+.opt b { font: 400 19px/1.3 var(--display); }
+.opt small { font-size: 14px; color: var(--dim); }
+.meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 6px; padding-top: 8px; border-top: 1px dotted rgba(238, 240, 228, 0.3); font-size: 14px; }
+.meta .an { color: var(--chalk); }
+.meta .val { margin-left: -8px; font: 700 24px/1 var(--num); color: var(--tier, var(--t-basic)); }
+.meta .dc { color: var(--dim); }
+.meta .chance { margin-left: auto; font: 700 20px/1 var(--num); color: var(--bib); }
+.meta .mode { padding: 1px 8px; border: 1px solid currentColor; border-radius: 3px; font-size: 12px; }
+.meta .mode.advantage { color: var(--up); }
+.meta .mode.disadvantage { color: var(--down); }
+
+.dice { display: flex; align-items: center; gap: 10px; margin: 14px 0 12px; }
+.dice small { color: var(--dim); }
+.die { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 8px; background: var(--chalk); color: var(--deep); font: 700 36px/1 var(--num); }
+.die.dropped { opacity: 0.35; text-decoration: line-through; }
+.calc { font-size: 15px; color: var(--dim); }
+.calc b { color: var(--chalk); font: 700 20px/1 var(--num); }
+.verdict { margin-top: 6px; font: 400 30px/1.2 var(--display); }
+.verdict.ok { color: var(--up); }
+.verdict.no { color: var(--down); }
+.story { margin-top: 10px; font-size: 17px; line-height: 1.6; }
+.rate { margin-top: 6px; color: var(--dim); font-size: 14px; }
+
+.evlog { border-top: 2px solid var(--line); }
+.ev { display: flex; gap: 12px; padding: 9px 8px; background: var(--stripe-a); font-size: 15px; line-height: 1.5; }
+.ev:nth-child(even) { background: var(--stripe-b); }
+.ev-min { flex: none; min-width: 2.6em; font: 700 17px/1.4 var(--num); color: var(--dim); }
+.ev.goal { box-shadow: inset 4px 0 var(--up); }
+.ev.concede { box-shadow: inset 4px 0 var(--down); }
+.ev.info { color: var(--dim); }
+
+.hist li { display: grid; grid-template-columns: 4.5em 1fr auto 2.4em; align-items: baseline; gap: 10px; padding: 11px 8px; background: var(--stripe-a); }
+.hist li:nth-child(even) { background: var(--stripe-b); }
+.h-no { color: var(--dim); font-size: 14px; }
+.h-sc { font: 700 18px/1 var(--num); }
+.h-sc.o-win { color: var(--up); }
+.h-sc.o-loss { color: var(--down); }
+.h-rt { text-align: right; font: 700 20px/1 var(--num); color: var(--bib); }
+.final .kvs { margin-top: 6px; }
+
+/* 판정 결과가 나올 때만: 주사위가 굴러 멈춘 뒤 결과가 나타난다 */
+@keyframes tumble { 0% { transform: rotate(-200deg) scale(0.6); opacity: 0; } 60% { transform: rotate(14deg) scale(1.1); opacity: 1; } 100% { transform: rotate(0) scale(1); } }
+@keyframes reveal-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.fresh .die { animation: tumble 0.7s ease-out both; }
+.fresh .reveal { animation: reveal-in 0.3s 0.7s ease-out both; }
+
+@media (min-width: 900px) { .match { max-width: 680px; } }

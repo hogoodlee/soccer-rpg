@@ -4,6 +4,7 @@ import { ABILITIES, CATEGORIES } from '../data/abilities.js';
 import { POSITIONS } from '../data/positions.js';
 import { BODY_RULES } from '../data/rules.js';
 import { categoryTotals } from '../engine/player.js';
+import { growthOf } from '../engine/growth.js';
 
 /** 능력치 수준 (기획서 4-1). id는 CSS 클래스(t-*)와 연결된다. */
 export const TIERS = [
@@ -33,8 +34,24 @@ export function abilityGroups(player) {
       name: a.name,
       value: player.abilities[a.id],
       tier: tierOf(player.abilities[a.id]),
+      delta: growthOf(player, a.id), // 등록 이후 성장량
     })),
   }));
+}
+
+/** +3, -2 처럼 부호를 붙인 정수 */
+export function formatSigned(n) {
+  return n >= 0 ? `+${n}` : `${n}`;
+}
+
+/** 평점 가감: +1.2, -0.4 */
+export function formatRatingChange(x) {
+  return `${x >= 0 ? '+' : '-'}${Math.abs(x).toFixed(1)}`;
+}
+
+/** 평균 평점 문구 */
+export function averageRating(stats) {
+  return stats.appearances > 0 ? (stats.ratingSum / stats.appearances).toFixed(1) : '기록 없음';
 }
 
 export const FOOT_LABEL = { left: '왼발', right: '오른발' };
@@ -79,4 +96,19 @@ export function formatSavedAt(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '알 수 없음';
   return d.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+export const OUTCOME_LABEL = { win: '승', draw: '무', loss: '패' };
+export function outcomeLabel(outcome) {
+  return OUTCOME_LABEL[outcome] ?? '';
+}
+
+/** 0~1 확률을 42% 처럼 표시 */
+export function formatPercent(chance) {
+  return `${Math.round(chance * 100)}%`;
+}
+
+/** 굴림 방식 이름 (보통은 빈 문자열) */
+export function modeLabel(mode) {
+  return mode === 'advantage' ? '이점' : mode === 'disadvantage' ? '불리점' : '';
 }

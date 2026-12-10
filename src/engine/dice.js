@@ -1,5 +1,7 @@
 // D20 판정 모듈 (기획서 4장, 9-2, 12-2 기준)
 
+import { MATCH_RULES } from '../data/rules.js';
+
 /** 능력치 수치 → D20 보정치 (기획서 4-1) */
 export function abilityModifier(value) {
   if (!Number.isInteger(value) || value < 1 || value > 20) {
@@ -105,4 +107,38 @@ export function check({
     dc,
     success: total >= dc,
   };
+}
+
+/**
+ * 극단 규칙(임시)을 적용한 최종 성공 여부.
+ * 자연 주사위가 criticalSuccess면 무조건 성공, criticalFail이면 무조건 실패.
+ */
+export function judge(roll, rules = MATCH_RULES) {
+  if (roll.natural === rules.criticalSuccess) return { success: true, critical: 'success' };
+  if (roll.natural === rules.criticalFail) return { success: false, critical: 'fail' };
+  return { success: roll.success, critical: null };
+}
+
+/** 주어진 조건에서 judge()가 성공을 돌려줄 정확한 확률 (0~1). 화면의 "성공 확률"에 쓴다. */
+export function successChance(
+  { ability, dc, advantage = false, disadvantage = false, condition = 'normal', situation = 0 },
+  rules = MATCH_RULES,
+) {
+  const mode = resolveRollMode(advantage, disadvantage);
+  const bonus = abilityModifier(ability) + conditionModifier(condition) + situation;
+  const wins = (n) => n === rules.criticalSuccess || (n !== rules.criticalFail && n + bonus >= dc);
+  let ok = 0;
+  let total = 0;
+  for (let a = 1; a <= 20; a++) {
+    if (mode === 'normal') {
+      total++;
+      if (wins(a)) ok++;
+      continue;
+    }
+    for (let b = 1; b <= 20; b++) {
+      total++;
+      if (wins(mode === 'advantage' ? Math.max(a, b) : Math.min(a, b))) ok++;
+    }
+  }
+  return ok / total;
 }

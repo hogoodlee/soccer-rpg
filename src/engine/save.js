@@ -1,21 +1,39 @@
 // 세이브 데이터 생성·직렬화·검증·마이그레이션 (화면/브라우저와 무관한 순수 로직)
 
 import { restoreRng, createRng, deriveSeed, generateSeed, normalizeSeed } from './rng.js';
-import { createPlayer } from './player.js';
+import { createPlayer, emptyStats } from './player.js';
 import { ABILITY_IDS } from '../data/abilities.js';
 import { POSITIONS } from '../data/positions.js';
 import { BODY_RULES } from '../data/rules.js';
+import { SITUATIONS } from '../data/matchActions.js';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 /** 난수 영역. 영역별로 상태를 따로 저장해, 한 영역의 소비가 다른 영역에 영향을 주지 않게 한다. */
 export const RNG_DOMAINS = ['playerCreation', 'match', 'growth', 'event'];
 
-/** 옛 버전 세이브를 다음 버전으로 바꾸는 함수 모음: { 이전버전: (data) => 다음버전 data } */
-export const MIGRATIONS = {};
-
 const isUint32 = (n) => Number.isInteger(n) && n >= 0 && n <= 4294967295;
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** 옛 버전 세이브를 다음 버전으로 바꾸는 함수 모음: { 이전버전: (data) => 다음버전 data } */
+export const MIGRATIONS = {
+  // v1 → v2: 성장량 표시용 초기 능력치, 경기 기록, 진행 중 경기 칸 추가
+  1: (d) => {
+    const p = isObject(d.player) ? d.player : {};
+    return {
+      ...d,
+      schemaVersion: 2,
+      match: null,
+      player: {
+        ...p,
+        schemaVersion: 2,
+        initialAbilities: { ...p.abilities },
+        stats: emptyStats(),
+        matchHistory: [],
+      },
+    };
+  },
+};
 
 /**
  * 영역별 난수 생성기를 꺼내 fn을 실행하고, 진행된 난수 상태를 세이브 상태에 되돌려 쓴다.
@@ -41,9 +59,20 @@ export function createNewGame({ playerInput, masterSeed, now = new Date().toISOS
     meta: { createdAt: now, updatedAt: now },
     rng,
     player: null,
+    match: null, // 진행 중인 경기 (없으면 null)
   };
   state.player = withRng(state, 'playerCreation', (r) => createPlayer(playerInput, r));
   return state;
+}
+
+function abilityMapErrors(map, key) {
+  if (!isObject(map)) return [`${key} 없음`];
+  const errors = [];
+  for (const id of ABILITY_IDS) {
+    const v = map[id];
+    if (!Number.isInteger(v) || v < 1 || v > 20) errors.push(`${key}.${id} 값 오류: ${v}`);
+  }
+  return errors;
 }
 
 function playerErrors(p) {
@@ -53,20 +82,47 @@ function playerErrors(p) {
   if (!(p.position in POSITIONS)) errors.push('선수 포지션 오류');
   if (!(p.bodyType in BODY_RULES.bodyTypes)) errors.push('선수 체형 오류');
   if (!Number.isInteger(p.level) || p.level < 1 || p.level > 20) errors.push('선수 레벨 오류');
-  for (const key of ['abilities', 'potentials']) {
-    if (!isObject(p[key])) {
-      errors.push(`${key} 없음`);
-      continue;
-    }
-    for (const id of ABILITY_IDS) {
-      const v = p[key][id];
-      if (!Number.isInteger(v) || v < 1 || v > 20) errors.push(`${key}.${id} 값 오류: ${v}`);
-    }
-  }
+  if (!Number.isInteger(p.exp) || p.exp < 0) errors.push('선수 경험치 오류');
+  for (const key of ['abilities', 'potentials', 'initialAbilities']) errors.push(...abilityMapErrors(p[key], key));
   if (errors.length === 0) {
     for (const id of ABILITY_IDS) {
       if (p.potentials[id] < p.abilities[id]) errors.push(`잠재력 ${id}가 능력치보다 낮음`);
     }
+  }
+  const s = p.stats;
+  if (!isObject(s) || !['appearances', 'minutes', 'goals', 'assists'].every((k) => Number.isInteger(s[k]) && s[k] >= 0)
+    || !Number.isFinite(s.ratingSum) || s.ratingSum < 0) {
+    errors.push('선수 누적 기록 오류');
+  }
+  if (!Array.isArray(p.matchHistory)) errors.push('경기 기록 오류');
+  return errors;
+}
+
+function matchErrors(m) {
+  if (m === null) return [];
+  if (!isObject(m)) return ['match 오류'];
+  const errors = [];
+  const phases = m.phases;
+  if (!Array.isArray(phases) || phases.length === 0
+    || !phases.every((p) => isObject(p) && Number.isInteger(p.minute) && (p.attacker === 'home' || p.attacker === 'away'))) {
+    errors.push('match.phases 오류');
+  }
+  if (!Number.isInteger(m.index) || m.index < 0 || (Array.isArray(phases) && m.index > phases.length)) {
+    errors.push('match.index 오류');
+  }
+  if (!isObject(m.score) || !Number.isInteger(m.score.home) || !Number.isInteger(m.score.away)) errors.push('match.score 오류');
+  if (!isObject(m.home) || !isObject(m.opponent) || typeof m.opponent.name !== 'string' || !Number.isFinite(m.opponent.rating)) {
+    errors.push('match 팀 정보 오류');
+  }
+  if (!Array.isArray(m.events)) errors.push('match.events 오류');
+  if (!isObject(m.stats)) errors.push('match.stats 오류');
+  if (typeof m.finished !== 'boolean') errors.push('match.finished 오류');
+  if (m.pending !== null && !(isObject(m.pending) && m.pending.situation in SITUATIONS && Number.isInteger(m.pending.phaseIndex))) {
+    errors.push('match.pending 오류');
+  }
+  if (m.lastResult !== null && !isObject(m.lastResult)) errors.push('match.lastResult 오류');
+  if (errors.length === 0 && [m.pending, m.lastResult, m.finished].filter(Boolean).length !== 1) {
+    errors.push('match 진행 상태 오류');
   }
   return errors;
 }
@@ -89,6 +145,7 @@ export function validateSave(s) {
     }
   }
   errors.push(...playerErrors(s.player));
+  errors.push(...matchErrors(s.match));
   return errors;
 }
 
