@@ -7,7 +7,7 @@ import { POSITIONS } from '../data/positions.js';
 import { BODY_RULES } from '../data/rules.js';
 import { SITUATIONS } from '../data/matchActions.js';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /** 난수 영역. 영역별로 상태를 따로 저장해, 한 영역의 소비가 다른 영역에 영향을 주지 않게 한다. */
 export const RNG_DOMAINS = ['playerCreation', 'match', 'growth', 'event'];
@@ -33,6 +33,8 @@ export const MIGRATIONS = {
       },
     };
   },
+  // v2 → v3: 경기 구조(전·후반, 추가시간, 중계 기록)가 바뀌어 진행 중이던 경기는 버린다. 선수와 기록은 그대로.
+  2: (d) => ({ ...d, schemaVersion: 3, match: null }),
 };
 
 /**
@@ -98,26 +100,47 @@ function playerErrors(p) {
   return errors;
 }
 
+const EVENT_KINDS = ['info', 'play', 'chance', 'goal', 'concede', 'action'];
+const isInt = Number.isInteger;
+
+function eventErrors(e) {
+  return isObject(e) && isInt(e.minute) && isInt(e.extra) && e.extra >= 0 && (e.half === 1 || e.half === 2)
+    && EVENT_KINDS.includes(e.kind) && typeof e.text === 'string'
+    && Array.isArray(e.score) && e.score.length === 2 && e.score.every(isInt)
+    && Array.isArray(e.zone) && e.zone.length === 2 && e.zone.every(isInt)
+    ? [] : ['match.events 항목 오류'];
+}
+
 function matchErrors(m) {
   if (m === null) return [];
   if (!isObject(m)) return ['match 오류'];
   const errors = [];
   const phases = m.phases;
   if (!Array.isArray(phases) || phases.length === 0
-    || !phases.every((p) => isObject(p) && Number.isInteger(p.minute) && (p.attacker === 'home' || p.attacker === 'away'))) {
+    || !phases.every((p) => isObject(p) && isInt(p.minute) && (p.half === 1 || p.half === 2)
+      && (p.attacker === 'home' || p.attacker === 'away') && (p.extra === undefined || (isInt(p.extra) && p.extra >= 1)))) {
     errors.push('match.phases 오류');
   }
-  if (!Number.isInteger(m.index) || m.index < 0 || (Array.isArray(phases) && m.index > phases.length)) {
-    errors.push('match.index 오류');
+  if (!isInt(m.index) || m.index < 0 || (Array.isArray(phases) && m.index > phases.length)) errors.push('match.index 오류');
+  if (m.half !== 1 && m.half !== 2) errors.push('match.half 오류');
+  if (m.halfState !== 'open' && m.halfState !== 'announced') errors.push('match.halfState 오류');
+  for (const key of ['stopSum', 'addedTime']) {
+    if (!isObject(m[key]) || !Number.isFinite(m[key][1]) || !Number.isFinite(m[key][2])) errors.push(`match.${key} 오류`);
   }
-  if (!isObject(m.score) || !Number.isInteger(m.score.home) || !Number.isInteger(m.score.away)) errors.push('match.score 오류');
+  if (!isObject(m.score) || !isInt(m.score.home) || !isInt(m.score.away)) errors.push('match.score 오류');
   if (!isObject(m.home) || !isObject(m.opponent) || typeof m.opponent.name !== 'string' || !Number.isFinite(m.opponent.rating)) {
     errors.push('match 팀 정보 오류');
   }
-  if (!Array.isArray(m.events)) errors.push('match.events 오류');
+  if (!Array.isArray(m.events) || m.events.length === 0) {
+    errors.push('match.events 오류');
+  } else {
+    for (const e of m.events) errors.push(...eventErrors(e));
+    if (!isInt(m.seen) || m.seen < 0 || m.seen > m.events.length) errors.push('match.seen 오류');
+  }
   if (!isObject(m.stats)) errors.push('match.stats 오류');
   if (typeof m.finished !== 'boolean') errors.push('match.finished 오류');
-  if (m.pending !== null && !(isObject(m.pending) && m.pending.situation in SITUATIONS && Number.isInteger(m.pending.phaseIndex))) {
+  if (m.pending !== null && !(isObject(m.pending) && m.pending.situation in SITUATIONS && isInt(m.pending.phaseIndex)
+    && Array.isArray(m.pending.contexts) && typeof m.pending.prompt === 'string')) {
     errors.push('match.pending 오류');
   }
   if (m.lastResult !== null && !isObject(m.lastResult)) errors.push('match.lastResult 오류');

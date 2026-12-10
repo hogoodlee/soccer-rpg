@@ -64,14 +64,29 @@ test('표시: 선수 요약 문장과 포지션 카드 문구, 저장 시각', (
   assert(formatSavedAt('2026-02-01T10:30:00.000Z').length > 0);
 });
 
-test('표시: 경기 결과·확률·굴림 방식 문구', async () => {
-  const { outcomeLabel, formatPercent, modeLabel } = await import('../src/ui/format.js');
+test('표시: 경기 결과·확률 문구', async () => {
+  const { outcomeLabel, formatPercent } = await import('../src/ui/format.js');
   assertEqual(outcomeLabel('win'), '승');
   assertEqual(outcomeLabel('draw'), '무');
   assertEqual(outcomeLabel('loss'), '패');
   assertEqual(formatPercent(0.4166), '42%');
   assertEqual(formatPercent(0.05), '5%');
-  assertEqual(modeLabel('advantage'), '이점');
-  assertEqual(modeLabel('disadvantage'), '불리점');
-  assertEqual(modeLabel('normal'), '');
+});
+
+test('표시: 경기 시계·전후반·타임 바 위치', async () => {
+  const { formatClock, halfLabel, timelinePos, TIMELINE_MAX } = await import('../src/ui/format.js');
+  assertEqual(formatClock(23, 0), "23'");
+  assertEqual(formatClock(45, 2), "45+2'");
+  assertEqual(formatClock(90), "90'");
+  assertEqual(halfLabel(1), '전반');
+  assertEqual(halfLabel(2), '후반');
+  assertEqual(timelinePos(1, 0), 0);
+  assert(timelinePos(1, 45, 3) < timelinePos(2, 45, 0), '전반 추가시간이 후반 시작보다 앞');
+  assert(timelinePos(2, 90, 6) <= TIMELINE_MAX);
+  let prev = -1;
+  for (const [h, mi, ex] of [[1, 10, 0], [1, 44, 0], [1, 45, 2], [2, 45, 0], [2, 80, 0], [2, 90, 3]]) {
+    const v = timelinePos(h, mi, ex);
+    assert(v > prev, `${h} ${mi}+${ex}`);
+    prev = v;
+  }
 });

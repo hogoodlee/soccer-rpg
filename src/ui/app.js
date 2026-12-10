@@ -2,7 +2,7 @@
 
 import { createNewGame, serialize, deserialize } from '../engine/save.js';
 import { createStorage } from '../engine/storage.js';
-import { startMatch, chooseOption, continueMatch, dismissMatch } from '../engine/match.js';
+import { startMatch, chooseOption, continueMatch, dismissMatch, markSeen } from '../engine/match.js';
 import { el } from './dom.js';
 import { createCreateScreen } from './createScreen.js';
 import { createPlayerScreen } from './playerScreen.js';
@@ -10,7 +10,8 @@ import { downloadText, readFileAsText } from './files.js';
 
 export function mountApp(root) {
   const storage = createStorage();
-  const ui = { tab: 'abilities', animateResult: false };
+  // ui: 화면에만 있는 임시 상태 (저장하지 않는다). shown/shownFor는 경기 재생 위치, stopPlayback은 재생 중단 함수
+  const ui = { tab: 'abilities', animateResult: false, speed: 1, shown: 0, shownFor: null, stopPlayback: null };
   let state = null;
   let mode = 'create';
 
@@ -33,6 +34,7 @@ export function mountApp(root) {
   }
 
   function render() {
+    if (ui.stopPlayback) ui.stopPlayback();
     screen.replaceChildren(mode === 'player' && state ? playerScreen() : createScreen());
     if (typeof globalThis.scrollTo === 'function') globalThis.scrollTo(0, 0);
   }
@@ -41,18 +43,16 @@ export function mountApp(root) {
     return createCreateScreen({
       replacing: !!state,
       onCancel: state ? () => { mode = 'player'; render(); } : null,
-      onSubmit(input, seedText) {
+      onSubmit(input) {
         try {
-          state = createNewGame({
-            playerInput: input,
-            masterSeed: seedText === '' ? undefined : /^\d+$/.test(seedText) ? Number(seedText) : seedText,
-          });
+          state = createNewGame({ playerInput: input });
         } catch (e) {
           return e.message;
         }
         mode = 'player';
         ui.tab = 'abilities';
         ui.animateResult = false;
+        ui.shownFor = null;
         autosave();
         render();
         toast('선수를 등록했습니다.');
@@ -88,6 +88,7 @@ export function mountApp(root) {
       }
       mode = 'player';
       ui.animateResult = false;
+      ui.shownFor = null;
       autosave();
       render();
       toast('파일을 불러왔습니다.');
@@ -102,6 +103,7 @@ export function mountApp(root) {
     startMatch: () => matchAction((s) => startMatch(s)),
     chooseOption: (id) => matchAction((s) => chooseOption(s, id)),
     continueMatch: () => matchAction((s) => continueMatch(s)),
+    markSeen: () => matchAction((s) => markSeen(s)),
     finishMatch: () => matchAction((s) => dismissMatch(s)),
   };
 

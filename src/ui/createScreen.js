@@ -26,7 +26,7 @@ function choice(name, value, checked, face) {
 const selected = (list) => list.find((c) => c.input.checked).input.value;
 
 /**
- * @param {{ replacing:boolean, onSubmit:(input:object, seedText:string)=>string|null, onCancel:(()=>void)|null }} opts
+ * @param {{ replacing:boolean, onSubmit:(input:object)=>string|null, onCancel:(()=>void)|null }} opts
  */
 export function createCreateScreen({ replacing, onSubmit, onCancel }) {
   const name = el('input', { class: 'line', type: 'text', maxLength: INPUT_RULES.nameMaxLength, value: '', placeholder: '선수 이름', autocomplete: 'off' });
@@ -60,7 +60,6 @@ export function createCreateScreen({ replacing, onSubmit, onCancel }) {
   const feet = INPUT_RULES.feet.map((id) =>
     choice('foot', id, id === 'right', el('span', { class: 'face' }, FOOT_LABEL[id])));
 
-  const seed = el('input', { class: 'line', type: 'text', placeholder: '비워두면 무작위', autocomplete: 'off' });
   const error = el('p', { class: 'error', role: 'alert' });
 
   const form = el('form', {
@@ -79,7 +78,7 @@ export function createCreateScreen({ replacing, onSubmit, onCancel }) {
         heightCm: Number(height.value),
         weightKg: Number(weight.value),
         preferredFoot: selected(feet),
-      }, seed.value.trim());
+      });
       error.textContent = message || '';
     },
   },
@@ -96,10 +95,6 @@ export function createCreateScreen({ replacing, onSubmit, onCancel }) {
       weight),
     el('fieldset', { class: 'field' }, el('legend', {}, '주발'),
       el('div', { class: 'seg' }, feet.map((c) => c.node))),
-    el('details', { class: 'adv' },
-      el('summary', {}, '시드 지정 (선택)'),
-      seed,
-      el('p', { class: 'hint' }, '같은 시드와 같은 입력으로 등록하면 항상 같은 선수가 만들어집니다.')),
     error,
     el('div', { class: 'actions' },
       el('button', { type: 'submit', class: 'btn primary' }, '선수 등록'),

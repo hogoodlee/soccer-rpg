@@ -4,9 +4,10 @@ import {
   abilityModifier,
   abilityLevelName,
   conditionModifier,
-  resolveRollMode,
   rollD20,
   check,
+  judge,
+  successChance,
 } from '../src/engine/dice.js';
 
 /** 정해 둔 값을 차례로 돌려주는 가짜 RNG (테스트용) */
@@ -15,10 +16,10 @@ function fakeRng(values) {
   return { int: () => values[i++] };
 }
 
-function average(mode, n = 20000) {
+function average(n = 20000) {
   const rng = createRng(777);
   let sum = 0;
-  for (let i = 0; i < n; i++) sum += rollD20(rng, mode).natural;
+  for (let i = 0; i < n; i++) sum += rollD20(rng).natural;
   return sum / n;
 }
 
@@ -61,41 +62,19 @@ test('컨디션 보정이 기획서 12-2와 일치한다', () => {
   assertThrows(() => conditionModifier('???'));
 });
 
-test('이점/불리점: 동시에 적용되면 상쇄된다', () => {
-  assertEqual(resolveRollMode(false, false), 'normal');
-  assertEqual(resolveRollMode(true, false), 'advantage');
-  assertEqual(resolveRollMode(false, true), 'disadvantage');
-  assertEqual(resolveRollMode(true, true), 'normal');
-});
-
-test('D20: 보통은 1개, 이점/불리점은 2개를 굴린다', () => {
-  const rng = createRng(1);
-  assertEqual(rollD20(rng, 'normal').rolls.length, 1);
-  assertEqual(rollD20(rng, 'advantage').rolls.length, 2);
-  assertEqual(rollD20(rng, 'disadvantage').rolls.length, 2);
-});
-
-test('D20: 이점은 높은 값, 불리점은 낮은 값을 채택한다', () => {
-  assertEqual(rollD20(fakeRng([4, 17]), 'advantage').natural, 17);
-  assertEqual(rollD20(fakeRng([4, 17]), 'disadvantage').natural, 4);
-  assertEqual(rollD20(fakeRng([17, 4]), 'advantage').natural, 17);
-  assertEqual(rollD20(fakeRng([17, 4]), 'disadvantage').natural, 4);
-});
-
-test('D20: 결과는 항상 1~20이다', () => {
+test('D20: 결과는 항상 1~20이고 난수를 1회만 쓴다', () => {
   const rng = createRng(31337);
-  for (const mode of ['normal', 'advantage', 'disadvantage']) {
-    for (let i = 0; i < 3000; i++) {
-      const v = rollD20(rng, mode).natural;
-      assert(v >= 1 && v <= 20, `${mode}: 범위 밖 값 ${v}`);
-    }
+  for (let i = 0; i < 3000; i++) {
+    const v = rollD20(rng).natural;
+    assert(v >= 1 && v <= 20, `범위 밖 값 ${v}`);
   }
+  let calls = 0;
+  rollD20({ int: () => { calls++; return 5; } });
+  assertEqual(calls, 1);
 });
 
-test('D20: 평균값이 이론치와 맞는다 (보통 10.5 / 이점 약 13.8 / 불리점 약 7.2)', () => {
-  assertClose(average('normal'), 10.5, 0.2);
-  assertClose(average('advantage'), 13.825, 0.2);
-  assertClose(average('disadvantage'), 7.175, 0.2);
+test('D20: 평균값이 이론치 10.5와 맞는다', () => {
+  assertClose(average(), 10.5, 0.2);
 });
 
 test('판정: 총합 = 주사위 + 능력치 + 컨디션 + 상황 보정', () => {
@@ -121,20 +100,6 @@ test('판정: 최종값이 DC 이상이면 성공, 미만이면 실패', () => {
   assertEqual(check({ rng: fakeRng([10]), ability: 10, dc: 9 }).success, true);
 });
 
-test('판정: 이점이면 두 주사위 중 높은 값으로 판정한다', () => {
-  const r = check({ rng: fakeRng([3, 18]), ability: 10, dc: 15, advantage: true });
-  assertEqual(r.mode, 'advantage');
-  assertDeepEqual(r.rolls, [3, 18]);
-  assertEqual(r.total, 18);
-  assertEqual(r.success, true);
-});
-
-test('판정: 이점+불리점은 상쇄되어 주사위 1개만 쓴다', () => {
-  const r = check({ rng: fakeRng([9]), ability: 10, dc: 5, advantage: true, disadvantage: true });
-  assertEqual(r.mode, 'normal');
-  assertEqual(r.rolls.length, 1);
-});
-
 test('판정: dc가 없거나 능력치가 잘못되면 거부한다', () => {
   assertThrows(() => check({ rng: fakeRng([10]), ability: 10 }));
   assertThrows(() => check({ rng: fakeRng([10]), ability: 99, dc: 10 }));
@@ -145,7 +110,7 @@ test('판정: 같은 시드면 판정 결과 전체가 똑같이 재현된다', 
     const rng = createRng(4242);
     const out = [];
     for (let i = 0; i < 100; i++) {
-      out.push(check({ rng, ability: 12, dc: 13, advantage: i % 3 === 0 }));
+      out.push(check({ rng, ability: 12, dc: 13, situation: i % 3 }));
     }
     return out;
   };
@@ -157,9 +122,9 @@ test('판정: 저장/불러오기 후에도 같은 판정 결과가 나온다 (�
   for (let i = 0; i < 25; i++) check({ rng, ability: 10, dc: 12 }); // 진행
   const saved = JSON.parse(JSON.stringify(rng.getState()));
 
-  const first = check({ rng, ability: 14, dc: 12, advantage: true });
+  const first = check({ rng, ability: 14, dc: 12 });
   const reloaded = restoreRng(saved);
-  const second = check({ rng: reloaded, ability: 14, dc: 12, advantage: true });
+  const second = check({ rng: reloaded, ability: 14, dc: 12 });
   assertDeepEqual(first, second);
 });
 
@@ -178,4 +143,41 @@ test('판정: 능력치가 높을수록 성공률이 올라간다', () => {
   assertClose(low, 0.35, 0.03);
   assertClose(mid, 0.45, 0.03);
   assertClose(high, 0.6, 0.03);
+});
+
+test('판정(극단 규칙): 자연 20은 무조건 성공, 자연 1은 무조건 실패', () => {
+  assertEqual(check({ rng: fakeRng([20]), ability: 1, dc: 40 }).success, false);
+  assertDeepEqual(judge(check({ rng: fakeRng([20]), ability: 1, dc: 40 })), { success: true, critical: 'success' });
+  assertEqual(check({ rng: fakeRng([1]), ability: 20, dc: 2 }).success, true);
+  assertDeepEqual(judge(check({ rng: fakeRng([1]), ability: 20, dc: 2 })), { success: false, critical: 'fail' });
+  assertDeepEqual(judge(check({ rng: fakeRng([10]), ability: 10, dc: 10 })), { success: true, critical: null });
+});
+
+test('성공 확률: 극단값과 중간값의 정확한 값', () => {
+  assertClose(successChance({ ability: 10, dc: 99 }), 0.05, 1e-9); // 자연 20만
+  assertClose(successChance({ ability: 10, dc: 1 }), 0.95, 1e-9); // 자연 1만 제외
+  assertClose(successChance({ ability: 10, dc: 11 }), 0.5, 1e-9); // 11 이상 10개
+  assertClose(successChance({ ability: 15, dc: 13, situation: 2 }), 0.6, 1e-9); // 보정 +4 → 9 이상 12개
+  assert(successChance({ ability: 8, dc: 12, situation: 2 }) > successChance({ ability: 8, dc: 12 }));
+  assert(successChance({ ability: 8, dc: 12, condition: 'bad' }) < successChance({ ability: 8, dc: 12 }));
+});
+
+test('성공 확률: 실제 판정(check+judge)을 반복한 결과와 일치한다', () => {
+  const cases = [
+    { ability: 5, dc: 15 }, { ability: 12, dc: 13, situation: 2 }, { ability: 3, dc: 9, situation: -2 },
+    { ability: 19, dc: 18, condition: 'bad' }, { ability: 7, dc: 12, situation: 3, condition: 'veryGood' },
+  ];
+  for (const c of cases) {
+    const rng = createRng(2024);
+    let ok = 0;
+    const n = 20000;
+    for (let i = 0; i < n; i++) if (judge(check({ rng, ...c })).success) ok++;
+    assertClose(ok / n, successChance(c), 0.015, JSON.stringify(c));
+  }
+});
+
+test('이점/불리점은 더 이상 존재하지 않는다 (호출해도 판정에 영향 없음)', () => {
+  const a = check({ rng: fakeRng([7]), ability: 10, dc: 12, advantage: true });
+  assertEqual(a.total, 7);
+  assertEqual('mode' in a, false);
 });

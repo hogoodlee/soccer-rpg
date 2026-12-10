@@ -34,7 +34,7 @@ function profileView(p) {
 /**
  * @param {{ state:object, ui:{tab:string, animateResult:boolean}, actions:object }} args
  * actions: openNewGame, exportSave, importFile(file), clearAutosave, storageInfo,
- *          startMatch, chooseOption(id), continueMatch, finishMatch   (경기 동작은 성공하면 true)
+ *          startMatch, chooseOption(id), continueMatch, markSeen, finishMatch   (경기 동작은 성공하면 true)
  */
 export function createPlayerScreen({ state, ui, actions }) {
   const p = state.player;
@@ -69,6 +69,7 @@ export function createPlayerScreen({ state, ui, actions }) {
   }
 
   function showTab(id) {
+    if (ui.stopPlayback) ui.stopPlayback(); // 경기 중계 재생은 다른 화면으로 가면 멈춘다
     ui.tab = id;
     for (const [tid, b] of navButtons) {
       if (tid === id) b.setAttribute('aria-current', 'page');

@@ -108,7 +108,6 @@ export function formatPercent(chance) {
   return `${Math.round(chance * 100)}%`;
 }
 
-/** 굴림 방식 이름 (보통은 빈 문자열) */
-export function modeLabel(mode) {
-  return mode === 'advantage' ? '이점' : mode === 'disadvantage' ? '불리점' : '';
-}
+export { formatClock, timelinePos, TIMELINE_MAX } from '../engine/clock.js';
+
+export const halfLabel = (half) => (half === 1 ? '전반' : '후반');
