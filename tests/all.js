@@ -8,3 +8,4 @@ import './storage.test.js';
 import './format.test.js';
 import './growth.test.js';
 import './match.test.js';
+import './career.test.js';

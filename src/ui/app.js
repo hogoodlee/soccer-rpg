@@ -2,7 +2,9 @@
 
 import { createNewGame, serialize, deserialize } from '../engine/save.js';
 import { createStorage } from '../engine/storage.js';
-import { startMatch, chooseOption, continueMatch, dismissMatch, markSeen } from '../engine/match.js';
+import { chooseOption, continueMatch, markSeen } from '../engine/match.js';
+import { playMonth, finishManualMatch, autoSeason, setTraining, startNextSeason, retire } from '../engine/career.js';
+import { spendFreePoint } from '../engine/level.js';
 import { el } from './dom.js';
 import { createCreateScreen } from './createScreen.js';
 import { createPlayerScreen } from './playerScreen.js';
@@ -100,11 +102,16 @@ export function mountApp(root) {
       render();
     },
     storageInfo() { return { available: storage.available(), exists: storage.exists() }; },
-    startMatch: () => matchAction((s) => startMatch(s)),
     chooseOption: (id) => matchAction((s) => chooseOption(s, id)),
     continueMatch: () => matchAction((s) => continueMatch(s)),
     markSeen: () => matchAction((s) => markSeen(s)),
-    finishMatch: () => matchAction((s) => dismissMatch(s)),
+    finishMatch: () => matchAction((s) => finishManualMatch(s)),
+    playMonth: (manual) => matchAction((s) => playMonth(s, { manual })),
+    autoSeason: () => matchAction((s) => autoSeason(s)),
+    setTraining: (opts) => matchAction((s) => setTraining(s, opts)),
+    nextSeason: () => matchAction((s) => startNextSeason(s)),
+    retire: () => matchAction((s) => retire(s, '선택')),
+    spendPoint: (id) => matchAction((s) => spendFreePoint(s.player, id)),
   };
 
   function playerScreen() {

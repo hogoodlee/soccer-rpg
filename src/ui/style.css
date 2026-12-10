@@ -378,3 +378,50 @@ input[type="range"]::-moz-range-thumb {
 .final .kvs { margin-top: 6px; }
 
 @media (min-width: 900px) { .match { max-width: 680px; } }
+
+/* ---------- 일정·프로필 (6단계) ---------- */
+.ab-txt { font: 700 17px/1.2 var(--body); text-align: right; }
+.ab-txt.up { color: #7be0a4; }
+.ab-txt.down { color: #ff8a7a; }
+.ab-plus { width: 34px; height: 30px; border: 2px solid var(--bib); border-radius: 6px; background: transparent; color: var(--bib); font: 700 22px/1 var(--num); }
+.ab-plus:hover { background: var(--bib); color: var(--deep); }
+.lvbar { padding: 16px 16px 0; }
+.lvbar-txt { color: var(--dim); font-size: 14px; }
+.lvbar-txt b { color: var(--chalk); font: 700 20px/1 var(--num); margin-right: 4px; }
+.lvbar-track { height: 8px; margin-top: 6px; background: var(--stripe-b); border: 1px solid var(--faint); }
+.lvbar-track i { display: block; height: 100%; background: var(--bib); }
+.fp { margin-top: 10px; padding: 9px 12px; background: var(--bib); color: var(--deep); font-weight: 700; }
+
+.sched { display: grid; gap: 22px; padding: 18px 16px 32px; --up: #7be0a4; --down: #ff8a7a; }
+.sched-date { font: 400 30px/1.1 var(--display); }
+.sched-sub { margin-top: 4px; color: var(--dim); }
+.sched-sec h2 { margin-bottom: 8px; padding-bottom: 6px; border-bottom: 2px solid var(--line); font: 400 18px/1.2 var(--display); }
+.sched .rows .ab { min-height: 42px; padding: 0 10px; }
+.sched .rows .ab:nth-child(even) { background: var(--stripe-b); }
+.lbl { margin: 12px 0 6px; color: var(--dim); font-size: 14px; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg button { min-height: 44px; padding: 6px 16px; border: 2px solid var(--faint); background: transparent; color: var(--dim); font: 400 16px/1 var(--display); }
+.seg button.on { border-color: var(--bib); background: var(--bib); color: var(--deep); }
+.btns.stack { display: grid; gap: 10px; }
+.btns.stack .btn { margin-top: 0; }
+.fat { margin-top: 12px; }
+.fat-bar { height: 12px; background: var(--stripe-b); border: 1px solid var(--faint); }
+.fat-bar i { display: block; height: 100%; background: #5cb8f0; }
+.fat-bar i.c-normal { background: #b7c2b2; }
+.fat-bar i.c-bad { background: #e3a93f; }
+.fat-bar i.c-veryBad { background: #e5604f; }
+.fat-txt { margin-top: 4px; font-size: 14px; color: var(--dim); }
+.report li { padding: 9px 10px; font-size: 15px; background: var(--stripe-a); }
+.report li:nth-child(even) { background: var(--stripe-b); }
+.rank { font: 400 20px/1 var(--display); }
+.rank b { font: 700 64px/1 var(--num); color: var(--bib); margin-right: 4px; }
+.table { margin-top: 10px; }
+.table li { display: grid; grid-template-columns: 2em 1fr auto; gap: 8px; padding: 7px 10px; background: var(--stripe-a); font-size: 15px; }
+.table li:nth-child(even) { background: var(--stripe-b); }
+.table li.us { background: var(--bib); color: var(--deep); font-weight: 700; }
+.tn { font: 700 16px/1.3 var(--num); }
+.hist2 li { display: grid; grid-template-columns: 3.2em 1fr 3em 2.6em; gap: 8px; padding: 9px 10px; background: var(--stripe-a); font-size: 15px; }
+.hist2 li:nth-child(even) { background: var(--stripe-b); }
+.hist2 .hn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bench-note { margin-top: 8px; padding: 9px 12px; background: #5a2a22; border-left: 4px solid #e5604f; font-size: 15px; }
+@media (min-width: 900px) { .sched { max-width: 680px; } }

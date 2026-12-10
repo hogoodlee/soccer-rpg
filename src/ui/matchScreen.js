@@ -3,6 +3,7 @@
 
 import { el, kvRow } from './dom.js';
 import { describeOptions } from '../engine/match.js';
+import { createScheduleView } from './scheduleScreen.js';
 import {
   tierOf, formatSigned, formatRatingChange, averageRating, outcomeLabel, formatPercent,
   formatClock, halfLabel, timelinePos, TIMELINE_MAX,
@@ -81,32 +82,6 @@ function markersFor(tl, events) {
 const lastEvent = (m) => m.events[m.events.length - 1];
 
 // ---------- 경기 전 ----------
-
-function idleView(state, actions, rerender) {
-  const p = state.player;
-  const s = p.stats;
-  const history = p.matchHistory.slice(0, 6);
-  return el('div', { class: 'match' },
-    el('section', { class: 'next' },
-      el('h2', {}, '다음 경기'),
-      el('p', { class: 'hint' }, '경기는 중계처럼 흘러가고(약 1분), 선수가 관여하는 순간에 멈춰서 행동을 고릅니다.'),
-      el('button', { type: 'button', class: 'btn primary wide', onclick: () => { if (actions.startMatch()) rerender(); } }, '경기 시작')),
-    el('section', {},
-      el('h2', {}, '누적 기록'),
-      el('ul', { class: 'kvs' },
-        kvRow('출장', `${s.appearances}경기`),
-        kvRow('득점', `${s.goals}골`),
-        kvRow('도움', `${s.assists}개`),
-        kvRow('평균 평점', averageRating(s)))),
-    history.length === 0 ? null : el('section', {},
-      el('h2', {}, '최근 경기'),
-      el('ol', { class: 'hist' }, history.map((h) =>
-        el('li', {},
-          el('span', { class: 'h-no' }, `${h.number}경기`),
-          el('span', { class: 'h-opp' }, h.opponent),
-          el('span', { class: `h-sc o-${h.outcome}` }, `${h.score.home}:${h.score.away} ${outcomeLabel(h.outcome)}`),
-          el('b', { class: 'h-rt' }, h.rating.toFixed(1)))))));
-}
 
 // ---------- 중계 재생 ----------
 
@@ -299,6 +274,7 @@ function resultView(state, actions, ui, rerender) {
     el('p', { class: 'chips' }, r.mods.map(chip)),
     el('p', { class: `verdict ${r.success ? 'ok' : 'no'}` }, verdict),
     el('p', { class: 'story' }, r.text),
+    r.benched ? el('p', { class: 'bench-note' }, '감독이 부진을 이유로 교체를 결정했습니다. 이후 경기는 벤치에서 지켜봅니다.') : null,
     el('p', { class: 'rate' }, `평점 ${formatRatingChange(r.ratingChange)}`, r.urgency ? ` (${r.urgency.label})` : ''),
     el('button', { type: 'button', class: 'btn primary wide', onclick: () => { if (actions.continueMatch()) rerender(); } }, '계속'));
 
@@ -325,7 +301,7 @@ function resultView(state, actions, ui, rerender) {
     ui.stopPlayback = stop;
     die.classList.add('rolling');
     let shownNum = 0;
-    let wait = 45;
+    let wait = 28;
     let elapsed = 0;
     const tick = () => {
       if (finished) return;
@@ -334,8 +310,8 @@ function resultView(state, actions, ui, rerender) {
       shownNum = v;
       num.textContent = String(v);
       elapsed += wait;
-      if (elapsed >= 1050) { land(); return; }
-      wait = Math.round(wait * 1.13 + 4);
+      if (elapsed >= 560) { land(); return; }
+      wait = Math.round(wait * 1.12 + 3);
       timer = setTimeout(tick, wait);
     };
     tick();
@@ -368,10 +344,12 @@ function finishedView(state, actions, rerender) {
     el('section', { class: 'final' },
       el('h2', {}, `${outcomeLabel(r.outcome)}, ${m.opponent.name}전`),
       el('ul', { class: 'kvs' },
+        kvRow('출전', `${r.role === 'bench' ? '교체 투입' : '선발'} · ${r.minutes}분${r.subbedOff ? ' (감독 교체)' : ''}`),
         kvRow('경기 평점', r.rating.toFixed(1)),
         kvRow('득점', `${r.goals}골`),
         kvRow('도움', `${r.assists}개`),
-        kvRow('획득 경험치', `+${r.exp}`)),
+        kvRow('획득 경험치', `+${r.exp}`),
+        r.levels && r.levels.length ? kvRow('레벨 업', `Lv ${r.levels[r.levels.length - 1]}${r.points ? ` · 자유 포인트 +${r.points}` : ''}`) : null),
       el('button', { type: 'button', class: 'btn primary wide', onclick: () => { if (actions.finishMatch()) rerender(); } }, '경기 마치기')),
     el('section', {}, el('h2', {}, '경기 기록'), eventLog(m.events, { newestFirst: false, limit: 200 })));
 }
@@ -379,7 +357,7 @@ function finishedView(state, actions, rerender) {
 export function createMatchScreen({ state, ui, actions, rerender }) {
   if (ui.stopPlayback) ui.stopPlayback();
   const m = state.match;
-  if (!m) return idleView(state, actions, rerender);
+  if (!m) return createScheduleView({ state, actions, rerender });
   if (m.seen < m.events.length && ui.shownFor === m.number && ui.shown >= m.events.length) {
     // 재생을 마쳤는데 저장 표시만 남은 경우
     actions.markSeen();

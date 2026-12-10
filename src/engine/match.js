@@ -10,6 +10,7 @@
 import { check, judge, successChance, abilityModifier, conditionModifier } from './dice.js';
 import { withRng } from './save.js';
 import { formatClock } from './clock.js';
+import { addExp } from './level.js';
 import { MATCH_RULES as R } from '../data/rules.js';
 import { SITUATIONS, INVOLVEMENT, ATTACK_SITUATIONS, OPPONENT_NAMES } from '../data/matchActions.js';
 import { COMMENTARY as C } from '../data/commentary.js';
@@ -84,9 +85,10 @@ function emit(m, kind, text, at, zone) {
 }
 
 /** 새 경기를 만든다. 국면(공격 팀과 시각)을 미리 정해 둔다. */
-export function createMatch(player, rng, number = 1) {
-  const home = { name: '우리 팀', rating: R.homeRating };
-  const opponent = { name: rng.pick(OPPONENT_NAMES), rating: rng.int(R.opponentRating[0], R.opponentRating[1]) };
+export function createMatch(player, rng, number = 1, ctx = {}) {
+  const home = ctx.home ?? { name: '우리 팀', rating: R.homeRating };
+  const opponent = ctx.opponent ?? { name: rng.pick(OPPONENT_NAMES), rating: rng.int(R.opponentRating[0], R.opponentRating[1]) };
+  const role = ctx.role === 'bench' ? 'bench' : 'starter';
   const perHalf = R.phases / 2;
   const spacing = Math.floor(45 / perHalf);
   const homeShare = home.rating / (home.rating + opponent.rating);
@@ -112,14 +114,20 @@ export function createMatch(player, rng, number = 1) {
     addedTime: { 1: 0, 2: 0 }, // 안내된 추가시간(분)
     score: { home: 0, away: 0 },
     events: [],
+    role, // 'starter' 선발 / 'bench' 후보(교체 투입)
+    entered: role === 'starter', // 선수가 그라운드에 있는지(투입됨)
+    subIn: role === 'starter' ? 0 : rng.int(R.subIn[0], R.subIn[1]), // 후보의 투입 목표 시각
+    subOff: null, // 감독 교체로 물러난 시각 {minute, extra, half}
     seen: 0, // 화면에서 이미 재생한 기록 수
     pending: null,
     lastResult: null,
-    stats: { goals: 0, assists: 0, actions: 0, successes: 0, ratingDelta: 0 },
+    stats: { goals: 0, assists: 0, actions: 0, successes: 0, ratingDelta: 0, failStreak: 0 },
     finished: false,
     result: null,
   };
-  const kickoff = `킥오프. ${home.name} 대 ${opponent.name}. ${player.name}${josa(player.name, '이')} ${POSITIONS[player.position].name}로 선발 출전합니다.`;
+  const kickoff = `킥오프. ${home.name} 대 ${opponent.name}. ` + (role === 'starter'
+    ? `${player.name}${josa(player.name, '이')} ${POSITIONS[player.position].name}로 선발 출전합니다.`
+    : fill(C.benchStart, { name: player.name }));
   emit(m, 'info', kickoff, { minute: 0, extra: 0, half: 1 }, [2, 1]);
   return m;
 }
@@ -207,6 +215,7 @@ function playPhase(m, player, rng, narr) {
   const def = side === 'home' ? m.opponent.rating : m.home.rating;
   const g = goalRate(att, def);
   const pos = player.position;
+  const on = m.entered && !m.subOff; // 선수가 그라운드에 있을 때만 개입 상황이 생긴다
 
   const lead = phase.stoppage
     ? (side === 'home' ? C.stoppageHome : C.stoppageAway)
@@ -216,7 +225,7 @@ function playPhase(m, player, rng, narr) {
   const finishAuto = (scored) => (scored ? teamGoal(m, player, side, at, narr) : noGoal(m, player, side, at, narr));
 
   if (side === 'home') {
-    if (rng.next() < INVOLVEMENT.attack[pos]) {
+    if (on && rng.next() < INVOLVEMENT.attack[pos]) {
       const type = weighted(rng, Object.entries(ATTACK_SITUATIONS[pos]), (e) => e[1])[0];
       return makePending(m, player, rng, narr, type, side, g);
     }
@@ -226,10 +235,10 @@ function playPhase(m, player, rng, narr) {
       emit(m, 'play', fill(narr.pick(C.awayNone), vars(m, player)), at, zoneOf(side, 'build', narr)); // 슈팅까지 이어지지 않음
       return null;
     }
-    if (rng.next() < INVOLVEMENT.defend.GK) return makePending(m, player, rng, narr, 'save', side, g);
+    if (on && rng.next() < INVOLVEMENT.defend.GK) return makePending(m, player, rng, narr, 'save', side, g);
     finishAuto(rng.next() < Math.min(0.95, g / R.chanceRate));
   } else {
-    if (rng.next() < INVOLVEMENT.defend[pos]) return makePending(m, player, rng, narr, 'tackle', side, g);
+    if (on && rng.next() < INVOLVEMENT.defend[pos]) return makePending(m, player, rng, narr, 'tackle', side, g);
     finishAuto(rng.next() < g);
   }
   return null;
@@ -257,6 +266,11 @@ export function advance(m, player, rng, narr = rng) {
   for (;;) {
     const phase = m.phases[m.index];
     if (phase && phase.half === m.half) {
+      if (!m.entered && phase.minute >= m.subIn) {
+        m.entered = true;
+        m.subIn = phase.minute;
+        emit(m, 'info', fill(narr.pick(C.subIn), vars(m, player)), timeOf(phase));
+      }
       if (!phase.stoppage) maybeInterrupt(m, player, phase, narr);
       const pending = playPhase(m, player, rng, narr);
       if (pending) {
@@ -393,6 +407,15 @@ export function resolveOption(m, player, optionId, rng, narr = rng) {
   m.stats.ratingDelta += ratingChange;
   m.stats.actions++;
   if (verdict.success) m.stats.successes++;
+  m.stats.failStreak = verdict.success ? 0 : m.stats.failStreak + 1;
+  const B = R.benching;
+  const benched = !m.subOff && at.half >= 1 && at.minute >= B.minMinute
+    && ((m.stats.actions >= B.minActions && m.stats.ratingDelta <= B.ratingDelta) || m.stats.failStreak >= B.failStreak)
+    && rng.next() < B.chance;
+  if (benched) {
+    m.subOff = { ...at };
+    emit(m, 'info', fill(narr.pick(C.benchOff), vars(m, player)), at);
+  }
 
   const bonus = sumMods(mods);
   const result = {
@@ -415,6 +438,7 @@ export function resolveOption(m, player, optionId, rng, narr = rng) {
     text,
     ratingChange,
     urgency: pending.urgency,
+    benched,
   };
   m.lastResult = result;
   m.pending = null;
@@ -430,7 +454,9 @@ function finishMatch(m, player) {
   const outcome = diff > 0 ? 'win' : diff < 0 ? 'loss' : 'draw';
   const bonus = outcome === 'win' ? R.winBonus : outcome === 'loss' ? R.lossPenalty : 0;
   const rating = round1(clamp(R.baseRating + m.stats.ratingDelta + bonus, R.ratingRange[0], R.ratingRange[1]));
-  const exp = Math.max(5, 20 + Math.round((rating - 6) * 10) + (outcome === 'win' ? 10 : outcome === 'draw' ? 5 : 0));
+  const minutes = Math.max(1, (m.subOff ? m.subOff.minute : 90) - (m.role === 'bench' ? m.subIn : 0));
+  const fullExp = Math.max(5, 20 + Math.round((rating - 6) * 10) + (outcome === 'win' ? 10 : outcome === 'draw' ? 5 : 0));
+  const exp = Math.max(2, Math.round((fullExp * minutes) / 90));
   m.result = {
     opponent: m.opponent.name,
     score: { home: m.score.home, away: m.score.away },
@@ -439,12 +465,17 @@ function finishMatch(m, player) {
     goals: m.stats.goals,
     assists: m.stats.assists,
     exp,
-    minutes: 90,
+    minutes,
+    role: m.role,
+    subbedOff: !!m.subOff,
   };
 
-  player.exp += exp;
+  const lv = addExp(player, exp);
+  m.result.levels = lv.levels;
+  m.result.points = lv.points;
   player.stats.appearances++;
-  player.stats.minutes += 90;
+  player.stats.minutes += minutes;
+  if (m.role === 'starter') player.stats.starts = (player.stats.starts ?? 0) + 1;
   player.stats.goals += m.stats.goals;
   player.stats.assists += m.stats.assists;
   player.stats.ratingSum = round1(player.stats.ratingSum + rating);
@@ -456,6 +487,8 @@ function finishMatch(m, player) {
     rating,
     goals: m.stats.goals,
     assists: m.stats.assists,
+    minutes,
+    role: m.role,
   });
   player.matchHistory.length = Math.min(player.matchHistory.length, R.historyLimit);
 }
@@ -465,10 +498,10 @@ function finishMatch(m, player) {
 const withMatchRng = (state, fn) => withRng(state, 'match', (rng) => withRng(state, 'event', (narr) => fn(rng, narr)));
 
 /** 새 경기를 시작하고 첫 선택 상황(또는 경기 종료)까지 진행한다. */
-export function startMatch(state) {
+export function startMatch(state, ctx = {}) {
   if (state.match) throw new Error('이미 진행 중인 경기가 있습니다.');
   withMatchRng(state, (rng, narr) => {
-    const m = createMatch(state.player, rng, state.player.stats.appearances + 1);
+    const m = createMatch(state.player, rng, state.player.stats.appearances + 1, ctx);
     advance(m, state.player, rng, narr);
     state.match = m;
   });

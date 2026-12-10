@@ -77,4 +77,58 @@ export const MATCH_RULES = {
   criticalFail: 1, // 자연 주사위가 이 값이면 무조건 실패
   criticalRatingBonus: 0.3, // 대성공/대실패 때 평점 가감
   historyLimit: 40, // 저장해 둘 최근 경기 수
+  subIn: [55, 78], // 후보로 나선 경기에서 교체 투입되는 시각(분) 범위
+  // 감독 교체: 행동이 계속 실패해 평점이 일정 이하로 떨어지면 교체 아웃된다.
+  benching: { minActions: 3, ratingDelta: -0.7, failStreak: 4, chance: 0.85, minMinute: 30 },
+};
+
+/** 커리어(시간 진행·훈련·성장·시즌) 규칙 — 수치는 모두 밸런싱 대상 */
+export const CAREER_RULES = {
+  startYear: 2026,
+  seasonMonths: [8, 9, 10, 11, 12, 1, 2, 3, 4, 5], // 정규시즌 (6~7월은 프리시즌 및 시즌 평가)
+  fixturesPerMonth: 2, // 한 달에 치르는 리그 경기 (훈련 4주 중 2주차·4주차)
+  keyMonths: [8, 10, 12, 2, 4, 5], // 이 달의 첫 경기는 직접 플레이할 수 있다. (나머지는 자동 진행)
+  youthUntilAge: 18, // 이 나이까지 유소년 팀, 다음 시즌부터 프로
+  youthRatingOffset: -10, // 유소년 팀 전력 = 구단 전력 + 이 값
+  retire: { askFrom: 33, forcedField: 38, forcedGK: 40 },
+  // 팀이 요구하는 핵심 능력치 평균 = needBase + (팀 전력 - needBaseRating) * needPerRating
+  need: { base: 11.3, perRating: 0.3, baseRating: 58 },
+  // 출전 역할: 선발 확률 = clamp(0.5 + 차이 * startSlope), 아니면 후보 확률 = clamp(benchBase + (차이 + 1.5) * benchSlope)
+  role: { startSlope: 0.3, benchBase: 0.55, benchSlope: 0.3, benchMin: 0.05, benchMax: 0.85 },
+  fatigue: {
+    trainCost: { light: 6, normal: 12, hard: 20 }, // 주간 훈련으로 쌓이는 피로
+    weeklyRecovery: 18, // 주간 회복
+    matchLoad: 18, // 90분 출전 시 피로 (출전 시간에 비례)
+    max: 100,
+    conditionAt: [15, 40, 65, 85], // 이 값 미만이면 매우 좋음 / 좋음 / 보통 / 나쁨, 그 이상은 매우 나쁨
+    growthMulAt: [[40, 1], [65, 0.8], [85, 0.5], [101, 0.25]], // 피로가 이 값 미만일 때의 성장 배율
+  },
+  intensity: { light: 0.65, normal: 1, hard: 1.35 }, // 훈련 강도별 성장 시도 배율
+  growth: {
+    attemptsPerWeek: 0.34, // 나이 배율 1.0일 때 주당 성장 시도 횟수
+    // 나이별 성장 배율 (사이 값은 직선으로 이음)
+    ageCurve: [[14, 1.1], [16, 1.5], [18, 1.5], [20, 1.25], [22, 1.0], [24, 0.7], [26, 0.45], [28, 0.25], [30, 0.1], [33, 0]],
+    gapHalf: 3, // 성공 확률 = 차이 / (차이 + gapHalf)
+    focusWeight: 3, // 집중 분야 능력치를 고를 가중치 배율
+    relevantWeight: 1.8, // 포지션 주요·핵심 능력치 가중치 배율
+    mismatchWeight: 0.25, // 포지션과 맞지 않는 능력치 가중치 배율
+    matchBonus: 0.04, // 경기 출전 시간(90분 기준)당 추가 성장 시도 (주당)
+    preseasonMul: 1.15,
+    moodRange: [0.65, 1.35], // 시즌마다 정해지는 성장 컨디션(숨김 값)
+  },
+  decline: {
+    // 나이가 이 값을 넘으면 매주 (나이 - from) * perYear 번 하락 시도 (최대 max)
+    physical: { from: 28, perYear: 0.04, max: 0.4 },
+    technical: { from: 31, perYear: 0.025, max: 0.25 },
+    mental: { from: 34, perYear: 0.02, max: 0.15 },
+    goalkeeper: { from: 33, perYear: 0.03, max: 0.25 },
+    successChance: 0.6,
+  },
+  exp: {
+    levelBase: 45, // 레벨 L에 필요한 누적 경험치 = levelBase * (L - 1) ^ levelPow
+    levelPow: 1.75,
+    weeklyTraining: { light: 2, normal: 3, hard: 4 },
+    freePointLevels: [3, 5, 8, 12, 16, 20],
+  },
+  table: { ppgBase: 1.35, ppgPerRating: 0.05, baseRating: 58, noise: 0.18 }, // 다른 팀의 시즌 승점 시뮬레이션
 };

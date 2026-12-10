@@ -97,10 +97,11 @@ test('경기: 포지션별 4개 × 100경기 — 끝까지 진행되고 기록·
       assertEqual(validateSave(s).length, 0, `${position} ${seed}: ${validateSave(s).join(' / ')}`);
       const r = m.result;
       assert(r.rating >= 1 && r.rating <= 10, `평점 ${r.rating}`);
-      assert(r.exp >= 5);
+      assert(r.exp >= 2);
       assertEqual(r.score.home, m.score.home);
       assertEqual(s.player.stats.appearances, 1);
-      assertEqual(s.player.stats.minutes, 90);
+      assertEqual(s.player.stats.minutes, r.minutes);
+      assert(r.minutes >= 30 && r.minutes <= 90, `출전 시간 ${r.minutes}`);
       assertEqual(s.player.stats.goals, r.goals);
       assertEqual(s.player.stats.assists, r.assists);
       assertEqual(s.player.exp, exp0 + r.exp);
@@ -479,7 +480,7 @@ test('경기 기록: 여러 경기를 치르면 누적되고, 최근 경기 목�
     dismissMatch(s);
   }
   assertEqual(s.player.stats.appearances, 45);
-  assertEqual(s.player.stats.minutes, 45 * 90);
+  assert(s.player.stats.minutes > 45 * 30 && s.player.stats.minutes <= 45 * 90, `누적 출전 시간 ${s.player.stats.minutes}`);
   assertEqual(s.player.matchHistory.length, R.historyLimit);
   assertEqual(s.player.matchHistory[0].number, 45);
   assertEqual(validateSave(s).length, 0);

@@ -9,7 +9,7 @@ export const PLAYER_SCHEMA_VERSION = 2;
 
 /** 경기 누적 기록 (기획서 8-5) */
 export function emptyStats() {
-  return { appearances: 0, minutes: 0, goals: 0, assists: 0, ratingSum: 0 };
+  return { appearances: 0, starts: 0, minutes: 0, goals: 0, assists: 0, ratingSum: 0 };
 }
 
 /** 골키퍼 여부는 별도 저장 없이 포지션에서 암묵적으로 정해진다. (기획서 5-1) */

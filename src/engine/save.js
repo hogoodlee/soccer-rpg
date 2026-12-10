@@ -6,8 +6,10 @@ import { ABILITY_IDS } from '../data/abilities.js';
 import { POSITIONS } from '../data/positions.js';
 import { BODY_RULES } from '../data/rules.js';
 import { SITUATIONS } from '../data/matchActions.js';
+import { createCareer, FOCUSES, INTENSITIES } from './careerInit.js';
+import { CLUB_BY_ID } from '../data/leagues.js';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 /** 난수 영역. 영역별로 상태를 따로 저장해, 한 영역의 소비가 다른 영역에 영향을 주지 않게 한다. */
 export const RNG_DOMAINS = ['playerCreation', 'match', 'growth', 'event'];
@@ -37,6 +39,12 @@ export const MIGRATIONS = {
   2: (d) => ({ ...d, schemaVersion: 3, match: null }),
   // v3 → v4: 선택지가 상황마다 6개 풀에서 4개씩 제시되는 구조로 바뀌어 진행 중이던 경기는 버린다.
   3: (d) => ({ ...d, schemaVersion: 4, match: null }),
+  // v4 → v5: 커리어(시즌·월 진행·훈련·피로도)가 생긴다. 진행 중이던 경기는 버리고, 선수의 기존 능력치는 유지한 채 새 소속팀에서 시작한다.
+  4: (d) => {
+    const player = { ...d.player, stats: { ...d.player.stats, starts: d.player.stats.starts ?? 0 }, freePoints: d.player.freePoints ?? 0 };
+    const career = d.career ?? createCareer(player, createRng(deriveSeed(d.masterSeed, 'career')));
+    return { ...d, schemaVersion: 5, match: null, player, career };
+  },
 };
 
 /**
@@ -64,8 +72,10 @@ export function createNewGame({ playerInput, masterSeed, now = new Date().toISOS
     rng,
     player: null,
     match: null, // 진행 중인 경기 (없으면 null)
+    career: null,
   };
   state.player = withRng(state, 'playerCreation', (r) => createPlayer(playerInput, r));
+  state.career = withRng(state, 'event', (r) => createCareer(state.player, r));
   return state;
 }
 
@@ -140,6 +150,9 @@ function matchErrors(m) {
     if (!isInt(m.seen) || m.seen < 0 || m.seen > m.events.length) errors.push('match.seen 오류');
   }
   if (!isObject(m.stats)) errors.push('match.stats 오류');
+  if (m.role !== 'starter' && m.role !== 'bench') errors.push('match.role 오류');
+  if (typeof m.entered !== 'boolean' || !isInt(m.subIn)) errors.push('match 출전 상태 오류');
+  if (m.subOff !== null && !(isObject(m.subOff) && isInt(m.subOff.minute))) errors.push('match.subOff 오류');
   if (typeof m.finished !== 'boolean') errors.push('match.finished 오류');
   if (m.pending !== null && !(isObject(m.pending) && m.pending.situation in SITUATIONS && isInt(m.pending.phaseIndex)
     && Array.isArray(m.pending.contexts) && Array.isArray(m.pending.offered) && typeof m.pending.prompt === 'string')) {
@@ -150,6 +163,31 @@ function matchErrors(m) {
     errors.push('match 진행 상태 오류');
   }
   return errors;
+}
+
+function careerErrors(c, s) {
+  if (!isObject(c)) return ['career 없음'];
+  const e = [];
+  if (!['month', 'review', 'retired'].includes(c.phase)) e.push(`career.phase 오류: ${c.phase}`);
+  if (!CLUB_BY_ID[c.clubId]) e.push(`career.clubId 오류: ${c.clubId}`);
+  if (!Number.isInteger(c.year) || !Number.isInteger(c.month) || c.month < 1 || c.month > 12) e.push('career 날짜 오류');
+  if (!Number.isInteger(c.seasonNo) || c.seasonNo < 1) e.push('career.seasonNo 오류');
+  if (typeof c.fatigue !== 'number' || c.fatigue < 0 || c.fatigue > 100) e.push('career.fatigue 오류');
+  if (typeof c.mood !== 'number') e.push('career.mood 오류');
+  if (!isObject(c.training) || !FOCUSES.includes(c.training.focus) || !INTENSITIES.includes(c.training.intensity)) e.push('career.training 오류');
+  if (!isObject(c.season)) e.push('career.season 오류');
+  if (!Array.isArray(c.history)) e.push('career.history 오류');
+  if (!Array.isArray(c.report)) e.push('career.report 오류');
+  if (c.plan !== null) {
+    if (!isObject(c.plan) || !Array.isArray(c.plan.fixtures) || !Number.isInteger(c.plan.step) || c.plan.step < 0 || c.plan.step > 4) e.push('career.plan 오류');
+    else if (c.phase !== 'month') e.push('월 진행 계획은 month 단계에서만 가능');
+  }
+  if (c.phase === 'review' && !isObject(c.review)) e.push('career.review 없음');
+  if (c.phase === 'retired' && !isObject(c.retired)) e.push('career.retired 없음');
+  const playing = isObject(c.plan) && Array.isArray(c.plan.fixtures) && c.plan.fixtures.some((f) => f.status === 'playing');
+  if (s.match && c.phase !== 'month') e.push('월 단계가 아닌데 경기가 있습니다.');
+  if (playing && !s.match) e.push('진행 중인 경기 일정인데 경기가 없습니다.');
+  return e;
 }
 
 /** 세이브 구조를 검사해 오류 목록을 돌려준다. (비어 있으면 정상) */
@@ -171,6 +209,7 @@ export function validateSave(s) {
   }
   errors.push(...playerErrors(s.player));
   errors.push(...matchErrors(s.match));
+  errors.push(...careerErrors(s.career, s));
   return errors;
 }
 
