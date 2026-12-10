@@ -77,7 +77,7 @@ export const MATCH_RULES = {
   criticalFail: 1, // 자연 주사위가 이 값이면 무조건 실패
   criticalRatingBonus: 0.3, // 대성공/대실패 때 평점 가감
   historyLimit: 40, // 저장해 둘 최근 경기 수
-  subIn: [55, 78], // 후보로 나선 경기에서 교체 투입되는 시각(분) 범위
+  subIn: [45, 70], // 후보로 나선 경기에서 교체 투입되는 시각(분) 범위
   // 감독 교체: 행동이 계속 실패해 평점이 일정 이하로 떨어지면 교체 아웃된다.
   benching: { minActions: 3, ratingDelta: -0.7, failStreak: 4, chance: 0.85, minMinute: 30 },
 };
@@ -92,16 +92,17 @@ export const CAREER_RULES = {
   youthRatingOffset: -10, // 유소년 팀 전력 = 구단 전력 + 이 값
   retire: { askFrom: 33, forcedField: 38, forcedGK: 40 },
   // 팀이 요구하는 핵심 능력치 평균 = needBase + (팀 전력 - needBaseRating) * needPerRating
-  need: { base: 11.3, perRating: 0.3, baseRating: 58 },
+  need: { base: 11.3, perRating: 0.3, baseRating: 58, youthDelta: -2.5 }, // youthDelta: 유소년 팀은 요구 수준이 이만큼 더 낮다
   // 출전 역할: 선발 확률 = clamp(0.5 + 차이 * startSlope), 아니면 후보 확률 = clamp(benchBase + (차이 + 1.5) * benchSlope)
   role: { startSlope: 0.3, benchBase: 0.55, benchSlope: 0.3, benchMin: 0.05, benchMax: 0.85 },
   fatigue: {
-    trainCost: { light: 6, normal: 12, hard: 20 }, // 주간 훈련으로 쌓이는 피로
-    weeklyRecovery: 18, // 주간 회복
-    matchLoad: 18, // 90분 출전 시 피로 (출전 시간에 비례)
+    trainCost: { light: 3, normal: 9, hard: 16 }, // 주간 훈련으로 쌓이는 피로
+    weeklyRecovery: 6, // 주간 기본 회복
+    recoveryRate: 0.25, // 주간 추가 회복 = 현재 피로 * 이 값 (피로가 높을수록 더 많이 회복한다)
+    matchLoad: 14, // 90분 출전 시 피로 (출전 시간에 비례)
     max: 100,
-    conditionAt: [15, 40, 65, 85], // 이 값 미만이면 매우 좋음 / 좋음 / 보통 / 나쁨, 그 이상은 매우 나쁨
-    growthMulAt: [[40, 1], [65, 0.8], [85, 0.5], [101, 0.25]], // 피로가 이 값 미만일 때의 성장 배율
+    conditionAt: [25, 50, 72, 90], // 이 값 미만이면 매우 좋음 / 좋음 / 보통 / 나쁨, 그 이상은 매우 나쁨
+    growthMulAt: [[50, 1], [72, 0.8], [90, 0.5], [101, 0.25]], // 피로가 이 값 미만일 때의 성장 배율
   },
   intensity: { light: 0.65, normal: 1, hard: 1.35 }, // 훈련 강도별 성장 시도 배율
   growth: {
@@ -130,5 +131,20 @@ export const CAREER_RULES = {
     weeklyTraining: { light: 2, normal: 3, hard: 4 },
     freePointLevels: [3, 5, 8, 12, 16, 20],
   },
-  table: { ppgBase: 1.35, ppgPerRating: 0.05, baseRating: 58, noise: 0.18 }, // 다른 팀의 시즌 승점 시뮬레이션
+  table: { ppgBase: 1.2, ppgPerRating: 0.05, baseRating: 58, noise: 0.18 }, // 다른 팀의 시즌 승점 시뮬레이션
+};
+
+/** 계약·이적 규칙 (7단계) — 연봉 단위는 만 원 */
+export const CONTRACT_RULES = {
+  // 연봉 = 구단 규모 * 능력 배율 * 스타성 배율 (최소 minSalary)
+  salary: { clubBase: 1500, clubGrowth: 1.075, clubBaseRating: 40, perOverall: 0.12, baseOverall: 8, floorMul: 0.6, starDiv: 150, min: 2400, step: 100 },
+  firstContractYears: [2, 3], // 프로 첫 계약 기간
+  years: [1, 4], // 제안 계약 기간 범위
+  winterChance: 0.5, // 1월 이적시장에서 제안이 올 확률 (조건을 만족하는 구단이 있을 때)
+  summerChance: 0.35, // 시즌 평가 때 다른 구단이 관심을 보일 확률
+  maxOffers: 3,
+  minStartDiff: -1.2, // 이 구단의 요구 수준보다 이만큼 낮아도 제안 대상 (로테이션 가능성)
+  upDiff: -0.3, // 더 강한 구단은 요구 수준 차이가 이 이상일 때만 제안
+  performanceMin: 6.2, // 상위 구단 제안은 시즌 평균 평점이 이 이상일 때만
+  starPower: { perRating: 4, base: 6.2, goal: 0.25, assist: 0.12, top3: 1.5, decay: 1.5, min: -4, max: 6, minApps: 5 },
 };

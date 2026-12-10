@@ -5,13 +5,17 @@
 // 모든 난수는 withRng 를 거친다. (성장·훈련: 'growth' / 경기·역할·순위: 'match')
 
 import { withRng } from './save.js';
+import { createRng, deriveSeed } from './rng.js';
+import { overallOf as _overallOf, roleChances as _roleChances, teamNeedFor } from './roles.js';
+import { makeOffers, bestOffer, starPowerDelta, marketSalary } from './contract.js';
 import { startMatch, chooseOption, continueMatch, dismissMatch, describeOptions } from './match.js';
 import { addExp } from './level.js';
 import { applyGrowth } from './growth.js';
-import { emptySeason, isYouth, teamName, teamRating, leagueName, FOCUSES, INTENSITIES } from './careerInit.js';
+import { emptySeason, isYouth, teamName, teamRating, leagueName, leagueClubs, FOCUSES, INTENSITIES } from './careerInit.js';
 import { CAREER_RULES as C } from '../data/rules.js';
-import { CLUBS, CLUB_BY_ID } from '../data/leagues.js';
+import { CLUB_BY_ID } from '../data/leagues.js';
 import { POSITIONS } from '../data/positions.js';
+import { CONTRACT_RULES as K } from '../data/rules.js';
 import { ABILITY_IDS, ABILITY_BY_ID } from '../data/abilities.js';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -20,34 +24,24 @@ const MONTH_ORDER = C.seasonMonths;
 
 // ---------- 순수 계산 ----------
 
-/** 선수의 포지션 핵심 능력치 평균 (역할 판정·팀 요구 수준과 비교하는 값) */
-export function overallOf(player) {
-  const pos = POSITIONS[player.position];
-  const ids = [...new Set([...pos.primaryAbilities, ...pos.coreAbilities])];
-  return ids.reduce((s, id) => s + player.abilities[id], 0) / ids.length;
-}
-
-/** 팀 전력 → 요구하는 핵심 능력치 평균 */
-export function teamNeed(rating) {
-  return C.need.base + (rating - C.need.baseRating) * C.need.perRating;
-}
-
-/** 출전 확률 {start, bench}: start 선발, bench 후보(교체 투입), 나머지는 명단 제외 */
-export function roleChances(player, rating) {
-  const diff = overallOf(player) - teamNeed(rating);
-  const start = clamp(0.5 + diff * C.role.startSlope, 0, 1);
-  const bench = clamp(C.role.benchBase + (diff + 1.5) * C.role.benchSlope, C.role.benchMin, C.role.benchMax);
-  return { diff, start, bench: (1 - start) * bench };
-}
+export const overallOf = _overallOf;
+export const teamNeed = (rating, youth = false) => teamNeedFor(rating, youth);
+export const roleChances = (player, rating, youth = false) => _roleChances(player, rating, youth);
 
 /** 지금 상태에서 가장 가능성이 높은 역할 이름 (화면 표시용) */
-export function likelyRole(player, rating) {
-  const r = roleChances(player, rating);
+export function likelyRole(player, rating, youth = false) {
+  const r = roleChances(player, rating, youth);
   if (r.start >= 0.6) return 'starter';
   if (r.start + r.bench >= 0.5) return r.start >= 0.35 ? 'rotation' : 'bench';
   return 'reserve';
 }
 export const ROLE_LABEL = { starter: '주전', rotation: '로테이션', bench: '후보', reserve: '명단 제외권' };
+
+/** 한 주가 지난 뒤의 피로: 훈련으로 쌓이고, 기본 회복 + 피로에 비례한 회복으로 줄어든다. */
+export function weeklyFatigue(fatigue, intensity) {
+  const F = C.fatigue;
+  return clamp(fatigue + F.trainCost[intensity] - F.weeklyRecovery - fatigue * F.recoveryRate, 0, F.max);
+}
 
 export function conditionFromFatigue(fatigue) {
   const [a, b, c, d] = C.fatigue.conditionAt;
@@ -196,7 +190,7 @@ function createPlan(state, rng, manual) {
   const playing = MONTH_ORDER.includes(c.month);
   const fixtures = [];
   if (playing) {
-    const others = CLUBS.filter((x) => x.id !== c.clubId);
+    const others = leagueClubs(c.clubId, isYouth(state.player.age)).filter((x) => x.id !== c.clubId);
     const pool = rng.shuffle(others);
     for (let i = 0; i < C.fixturesPerMonth; i++) {
       fixtures.push({
@@ -209,12 +203,12 @@ function createPlan(state, rng, manual) {
       });
     }
   }
-  return { manual, step: 0, trained: false, fixtures, gains: {}, minutes: 0 };
+  return { manual, step: 0, trained: false, fixtures, gains: {}, minutes: 0, levels: [], points: 0 };
 }
 
 function decideRole(state, rng) {
   const youth = isYouth(state.player.age);
-  const r = roleChances(state.player, teamRating(state.career.clubId, youth));
+  const r = roleChances(state.player, teamRating(state.career.clubId, youth), youth);
   const x = rng.next();
   return x < r.start ? 'starter' : x < r.start + r.bench ? 'bench' : 'reserve';
 }
@@ -263,7 +257,11 @@ function settleMatch(state, fixture) {
   if (r.assists) line += ` · ${r.assists}도움`;
   if (r.subbedOff) line += ' · 감독 교체';
   addReport(c, line);
-  if (r.levels.length) addReport(c, `레벨 업! Lv ${r.levels[r.levels.length - 1]}${r.points ? ` (자유 포인트 +${r.points})` : ''}`);
+  if (r.levels.length) {
+    c.plan.levels.push(...r.levels);
+    c.plan.points += r.points;
+    addReport(c, `레벨 업! Lv ${r.levels[r.levels.length - 1]}${r.points ? ` (자유 포인트 +${r.points})` : ''}`);
+  }
   dismissMatch(state);
 }
 
@@ -283,7 +281,7 @@ function doTraining(state) {
   const c = state.career;
   const p = state.player;
   const F = C.fatigue;
-  c.fatigue = clamp(c.fatigue + F.trainCost[c.training.intensity] - F.weeklyRecovery, 0, F.max);
+  c.fatigue = weeklyFatigue(c.fatigue, c.training.intensity);
   p.condition = conditionFromFatigue(c.fatigue);
   const share = c.plan.minutes / 90 / 4; // 이번 달 출전 시간이 주당 성장에 더하는 몫
   const changes = withRng(state, 'growth', (rng) => trainingWeek(p, c, rng, { minutesShare: share }));
@@ -299,17 +297,35 @@ function gainsText(gains) {
 function finishMonth(state) {
   const c = state.career;
   const p = state.player;
-  const g = gainsText(c.plan.gains);
+  const plan = c.plan;
+  const g = gainsText(plan.gains);
   addReport(c, g ? `훈련 성과: ${g}` : '훈련 성과: 이번 달 뚜렷한 변화는 없었습니다.');
-  c.plan = null;
+  if (p.contract) c.earnings += Math.round(p.contract.salary / 12);
   p.condition = conditionFromFatigue(c.fatigue);
+  // 월말 결산: 화면에서 확인할 때까지 보관한다.
+  c.summary = {
+    year: c.year,
+    month: c.month,
+    gains: Object.entries(plan.gains).filter(([, d]) => d !== 0).map(([id, d]) => ({ id, delta: d })),
+    matches: plan.fixtures.filter((f) => f.status === 'done' || f.status === 'skipped').map((f) => ({
+      opp: f.opp, score: f.score, played: f.status === 'done', role: f.role, rating: f.rating ?? null, minutes: f.minutes ?? 0, subbedOff: !!f.subbedOff,
+    })),
+    levels: plan.levels,
+    points: plan.points,
+    fatigue: Math.round(c.fatigue),
+    condition: p.condition,
+    salary: p.contract ? Math.round(p.contract.salary / 12) : 0,
+  };
+  c.plan = null;
   const idx = MONTH_ORDER.indexOf(c.month);
   if (idx === MONTH_ORDER.length - 1) {
     c.phase = 'review';
     c.review = buildReview(state);
+    openReviewOffers(state);
   } else {
     c.month = MONTH_ORDER[idx + 1];
     if (c.month === 1) c.year++;
+    if (c.month === 1) openWinterOffers(state);
   }
 }
 
@@ -322,6 +338,7 @@ function finishMonth(state) {
 export function playMonth(state, { manual = false } = {}) {
   const c = state.career;
   if (!c || c.phase !== 'month') throw new Error('지금은 월 진행을 할 수 없습니다.');
+  if (c.offers) throw new Error('이적·계약 제안을 먼저 확인하세요.');
   if (state.match) throw new Error('진행 중인 경기를 먼저 끝내세요.');
   if (!c.plan) {
     c.report = [];
@@ -337,7 +354,11 @@ function continueMonth(state) {
     if (!plan.trained) {
       const lv = doTraining(state);
       plan.trained = true;
-      if (lv.levels.length) addReport(c, `레벨 업! Lv ${lv.levels[lv.levels.length - 1]}${lv.points ? ` (자유 포인트 +${lv.points})` : ''}`);
+      if (lv.levels.length) {
+        plan.levels.push(...lv.levels);
+        plan.points += lv.points;
+        addReport(c, `레벨 업! Lv ${lv.levels[lv.levels.length - 1]}${lv.points ? ` (자유 포인트 +${lv.points})` : ''}`);
+      }
     }
     const fixture = plan.fixtures[plan.step === 1 ? 0 : plan.step === 3 ? 1 : -1];
     if (fixture && fixture.status === 'todo') {
@@ -376,16 +397,41 @@ export function finishManualMatch(state) {
   return continueMonth(state);
 }
 
-/** 시즌 평가(리뷰)까지 자동으로 진행한다. 직접 경기는 하지 않는다. */
+/**
+ * 시즌 평가까지 자동으로 진행한다. 직접 경기는 하지 않는다.
+ * 이적·계약 제안이 오면 거기서 멈추고 'offers' 를 돌려준다. (제안을 처리한 뒤 다시 호출)
+ */
 export function autoSeason(state) {
   const c = state.career;
   let status = 'month';
   let guard = 0;
+  let ran = 0;
   while (c.phase === 'month' && status !== 'review') {
+    if (c.offers) return 'offers';
     if (++guard > 20) throw new Error('시즌이 끝나지 않습니다.');
     status = playMonth(state, { manual: false });
+    ran++;
   }
+  if (status === 'review' && ran > 1) c.summary = null; // 시즌 평가 화면이 대신 보여 준다
   return status;
+}
+
+/** 시즌 평가 단계까지 자동 진행하고 제안도 자동으로 처리한다. (시뮬레이션·테스트용) */
+export function autoPlaySeason(state) {
+  let status;
+  let guard = 0;
+  do {
+    if (++guard > 40) throw new Error('시즌이 끝나지 않습니다.');
+    status = autoSeason(state);
+    if (status === 'offers') autoRespondOffers(state);
+  } while (status !== 'review');
+  autoRespondOffers(state);
+  return status;
+}
+
+/** 월말 결산 창을 닫는다. */
+export function ackSummary(state) {
+  state.career.summary = null;
 }
 
 // ---------- 훈련 계획 ----------
@@ -404,34 +450,53 @@ export function setTraining(state, { focus, intensity }) {
 
 // ---------- 시즌 평가·다음 시즌·은퇴 ----------
 
-/** 시즌 평가: 리그 순위(다른 팀은 전력으로 시뮬레이션)와 선수 성적을 모은다. */
-function buildReview(state) {
+/**
+ * 현재 리그 순위표. 다른 팀은 전력으로 정해진 시즌 승점 페이스(구단·시즌별로 고정된 변동 포함)에 진행 경기 수를 곱하고,
+ * 우리 팀은 실제 기록이다. 난수 상태를 쓰지 않으므로 언제 호출해도 같은 결과다.
+ */
+export function leagueTable(state) {
   const c = state.career;
   const p = state.player;
   const youth = isYouth(p.age);
   const t = c.season.team;
   const games = t.w + t.d + t.l;
-  const ours = { id: c.clubId, name: teamName(c.clubId, youth), points: t.w * 3 + t.d, gd: t.gf - t.ga, us: true };
-  const table = withRng(state, 'match', (rng) => {
-    const rows = CLUBS.filter((x) => x.id !== c.clubId).map((club) => {
-      const T = C.table;
-      const r = teamRating(club.id, youth);
-      const ppg = clamp(T.ppgBase + (r - T.baseRating) * T.ppgPerRating + (rng.next() + rng.next() - 1) * T.noise * 2, 0.4, 2.6);
-      return { id: club.id, name: teamName(club.id, youth), points: Math.round(ppg * games), gd: Math.round((ppg - 1.35) * games * 0.7), us: false };
-    });
-    rows.push(ours);
-    return rows.sort((a, b) => b.points - a.points || b.gd - a.gd || (b.us ? 1 : 0) - (a.us ? 1 : 0));
+  const T = C.table;
+  const clubs = leagueClubs(c.clubId, youth);
+  const mean = clubs.reduce((sum, x) => sum + teamRating(x.id, youth), 0) / clubs.length; // 리그 평균 전력 기준 승점 페이스
+  const rows = clubs.filter((x) => x.id !== c.clubId).map((club) => {
+    const rng = createRng(deriveSeed(state.masterSeed, `table:${c.seasonNo}:${club.id}`));
+    const ppg = clamp(T.ppgBase + (teamRating(club.id, youth) - mean) * T.ppgPerRating + (rng.next() + rng.next() - 1) * T.noise * 2, 0.4, 2.6);
+    return { id: club.id, name: teamName(club.id, youth), played: games, points: Math.round(ppg * games), gd: Math.round((ppg - 1.2) * games * 0.7), us: false };
   });
+  rows.push({ id: c.clubId, name: teamName(c.clubId, youth), played: games, points: t.w * 3 + t.d, gd: t.gf - t.ga, us: true });
+  rows.sort((a, b) => b.points - a.points || b.gd - a.gd || (b.us ? 1 : 0) - (a.us ? 1 : 0));
+  return rows.map((r, i) => ({ ...r, rank: i + 1 }));
+}
+
+/** 시즌 평가: 리그 순위와 선수 성적을 모으고 스타성·계약 연수를 갱신한다. */
+function buildReview(state) {
+  const c = state.career;
+  const p = state.player;
+  const youth = isYouth(p.age);
+  const t = c.season.team;
+  const table = leagueTable(state);
+  const us = table.find((x) => x.us);
   const sp = c.season.player;
+  const avgRating = sp.apps > 0 ? round1(sp.ratingSum / sp.apps) : null;
   const gains = ABILITY_IDS.reduce((s, id) => s + (p.abilities[id] - c.season.startAbilities[id]), 0);
+  const starDelta = starPowerDelta({ apps: sp.apps, avgRating, goals: sp.goals, assists: sp.assists, rank: us.rank });
+  const starBefore = p.starPower;
+  p.starPower = clamp(p.starPower + starDelta, 0, 100);
+  if (p.contract) p.contract.years -= 1;
   return {
     seasonNo: c.seasonNo,
     year: c.year,
     age: p.age,
-    league: leagueName(youth),
-    team: ours.name,
-    rank: table.findIndex((x) => x.us) + 1,
-    points: ours.points,
+    league: leagueName(c.clubId, youth),
+    team: us.name,
+    clubId: c.clubId,
+    rank: us.rank,
+    points: us.points,
     record: { ...t },
     table: table.map((x) => ({ name: x.name, points: x.points, us: x.us })),
     apps: sp.apps,
@@ -439,17 +504,109 @@ function buildReview(state) {
     minutes: sp.minutes,
     goals: sp.goals,
     assists: sp.assists,
-    avgRating: sp.apps > 0 ? round1(sp.ratingSum / sp.apps) : null,
+    avgRating,
     abilityGain: gains,
     level: p.level,
     levelStart: c.season.startLevel,
+    starPower: p.starPower,
+    starDelta: p.starPower - starBefore,
+    contractLeft: p.contract ? p.contract.years : null,
+    salary: p.contract ? p.contract.salary : 0,
   };
+}
+
+// ---------- 계약·이적 제안 ----------
+
+function avgRatingNow(c) {
+  const sp = c.season.player;
+  return sp.apps >= 3 ? sp.ratingSum / sp.apps : null;
+}
+
+function openOffers(state, kind) {
+  const c = state.career;
+  const p = state.player;
+  const offers = withRng(state, 'event', (rng) => makeOffers(p, { kind, clubId: c.clubId, avgRating: avgRatingNow(c), rng }));
+  c.offers = offers.list.length ? offers : null;
+}
+
+/** 시즌 평가 때 열리는 제안: 첫 프로 계약 / 계약 만료 / 재계약 / 타 구단 관심 */
+function openReviewOffers(state) {
+  const c = state.career;
+  const p = state.player;
+  if (isYouth(p.age) && !isYouth(p.age + 1)) return openOffers(state, 'pro');
+  if (isYouth(p.age)) return; // 유소년은 계약·이적이 없다
+  if (retireRule(p).forced) return;
+  if (!p.contract || p.contract.years <= 0) return openOffers(state, 'expired');
+  if (p.contract.years === 1) return openOffers(state, 'renewal');
+  if (withRng(state, 'event', (rng) => rng.next()) < K.summerChance) return openOffers(state, 'summer');
+}
+
+/** 1월 겨울 이적시장 */
+function openWinterOffers(state) {
+  const p = state.player;
+  if (isYouth(p.age)) return;
+  if (withRng(state, 'event', (rng) => rng.next()) < K.winterChance) openOffers(state, 'winter');
+}
+
+/** 제안에 응답한다. index = 수락할 제안 번호, null = 모두 거절(선택 제안일 때만) */
+export function respondOffer(state, index) {
+  const c = state.career;
+  const p = state.player;
+  const o = c.offers;
+  if (!o) throw new Error('받은 제안이 없습니다.');
+  if (index === null) {
+    if (o.mandatory) throw new Error('이 제안 중 하나를 선택해야 합니다.');
+    c.offers = null;
+    return 'declined';
+  }
+  const offer = o.list[index];
+  if (!offer) throw new Error('없는 제안입니다.');
+  const from = c.clubId;
+  p.contract = { clubId: offer.clubId, years: offer.years, salary: offer.salary };
+  p.salary = offer.salary;
+  const club = CLUB_BY_ID[offer.clubId];
+  if (offer.clubId !== from) {
+    p.transfers.push({ year: c.year, month: c.month, from, to: offer.clubId, kind: o.kind, salary: offer.salary });
+    c.clubId = offer.clubId;
+    if (o.kind === 'winter') {
+      // 시즌 도중 이적: 새 팀의 성적부터 다시 센다. 개인 기록은 이어진다.
+      c.season.team = { w: 0, d: 0, l: 0, gf: 0, ga: 0 };
+      c.season.clubIds.push(offer.clubId);
+      p.team = teamName(offer.clubId, false);
+    }
+    addReport(c, `${club.name}으로 이적했습니다. (${offer.years}년, 연봉 ${formatSalary(offer.salary)})`);
+  } else {
+    addReport(c, `${club.name}과 ${offer.years}년 계약했습니다. (연봉 ${formatSalary(offer.salary)})`);
+  }
+  c.offers = null;
+  return 'accepted';
+}
+
+export function formatSalary(man) {
+  if (man >= 10000) {
+    const eok = man / 10000;
+    return `${Number.isInteger(eok) ? eok : eok.toFixed(1)}억 원`;
+  }
+  return `${man.toLocaleString('ko-KR')}만 원`;
+}
+
+/** 자동 진행용: 제안 중 가장 좋은 것을 받아들인다. (선택 제안이면 출전 가능성이 현재보다 좋을 때만) */
+export function autoRespondOffers(state) {
+  const c = state.career;
+  if (!c.offers) return null;
+  const idx = bestOffer(state.player, c.offers);
+  if (c.offers.mandatory) return respondOffer(state, idx);
+  const best = c.offers.list[idx];
+  const cur = roleChances(state.player, CLUB_BY_ID[c.clubId].rating, false);
+  const nxt = roleChances(state.player, CLUB_BY_ID[best.clubId].rating, false);
+  return nxt.start > cur.start + 0.15 && best.clubId !== c.clubId ? respondOffer(state, idx) : respondOffer(state, null);
 }
 
 function appendHistory(c) {
   const r = c.review;
   c.history.push({
-    seasonNo: r.seasonNo, year: r.year, age: r.age, league: r.league, team: r.team, rank: r.rank, points: r.points,
+    seasonNo: r.seasonNo, year: r.year, age: r.age, league: r.league, team: r.team, clubId: r.clubId, rank: r.rank, points: r.points,
+    salary: r.salary, starPower: r.starPower,
     apps: r.apps, starts: r.starts, minutes: r.minutes, goals: r.goals, assists: r.assists, avgRating: r.avgRating,
     abilityGain: r.abilityGain, level: r.level,
   });
@@ -461,6 +618,7 @@ export function startNextSeason(state) {
   const p = state.player;
   if (c.phase !== 'review') throw new Error('시즌 평가 단계가 아닙니다.');
   if (state.match) throw new Error('진행 중인 경기를 먼저 끝내세요.');
+  if (c.offers) throw new Error('이적·계약 제안을 먼저 확인하세요.');
   appendHistory(c);
   c.report = [];
   if (retireRule(p).forced) return retire(state, '강제');
@@ -468,7 +626,7 @@ export function startNextSeason(state) {
   const before = { ...p.abilities };
   withRng(state, 'growth', (rng) => {
     for (let w = 0; w < 8; w++) {
-      c.fatigue = clamp(c.fatigue + C.fatigue.trainCost[c.training.intensity] - C.fatigue.weeklyRecovery, 0, C.fatigue.max);
+      c.fatigue = weeklyFatigue(c.fatigue, c.training.intensity);
       trainingWeek(p, c, rng, { preseason: true });
     }
   });
@@ -487,11 +645,10 @@ export function startNextSeason(state) {
   c.plan = null;
   c.mood = withRng(state, 'growth', (rng) => C.growth.moodRange[0] + (C.growth.moodRange[1] - C.growth.moodRange[0]) * ((rng.next() + rng.next()) / 2));
   c.season = emptySeason(p, c.seasonNo);
-  if (!isYouth(p.age) || isYouth(p.age - 1) !== isYouth(p.age)) {
-    const youth = isYouth(p.age);
-    p.team = teamName(c.clubId, youth);
-    if (isYouth(p.age - 1) && !youth) addReport(c, `${p.age}세: 유소년을 졸업하고 ${p.team} 프로팀에 승격했습니다.`);
-  }
+  c.season.clubIds.push(c.clubId);
+  c.summary = null;
+  p.team = teamName(c.clubId, isYouth(p.age));
+  if (isYouth(p.age - 1) && !isYouth(p.age)) addReport(c, `${p.age}세: 유소년을 졸업하고 ${p.team}에서 프로 생활을 시작합니다.`);
   p.condition = conditionFromFatigue(c.fatigue);
   return 'month';
 }
@@ -505,6 +662,8 @@ export function retire(state, reason = '선택') {
   if (c.phase === 'review' && !c.history.some((h) => h.seasonNo === c.seasonNo)) appendHistory(c);
   c.phase = 'retired';
   c.plan = null;
+  c.offers = null;
+  c.summary = null;
   c.retired = { age: p.age, year: c.year, reason };
   return 'retired';
 }
@@ -531,6 +690,10 @@ export function careerSummary(state) {
     bestSeason: rated.length ? rated.reduce((a, b) => (b.avgRating > a.avgRating ? b : a)) : null,
     titles: h.filter((x) => x.rank === 1).length,
     level: p.level,
+    earnings: c.earnings,
+    peakSalary: h.reduce((m, x) => Math.max(m, x.salary ?? 0), 0),
+    transfers: p.transfers,
+    starPower: p.starPower,
     peak,
     total,
   };

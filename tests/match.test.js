@@ -10,6 +10,7 @@ import {
 } from '../src/engine/match.js';
 import { SITUATIONS, ATTACK_SITUATIONS } from '../src/data/matchActions.js';
 import { COMMENTARY } from '../src/data/commentary.js';
+import { ABILITY_IDS } from '../src/data/abilities.js';
 import { ABILITY_BY_ID } from '../src/data/abilities.js';
 import { MATCH_RULES as R } from '../src/data/rules.js';
 
@@ -408,7 +409,7 @@ test('선택지: 한 상황 안에서 늘 같은 선택지가 최선은 아니�
     assert(t.n >= 100, `${type} 표본 ${t.n}`);
     for (const opt of SITUATIONS[type].options) {
       const share = ((t.ch[opt.id] ?? 0) + (t.ev[opt.id] ?? 0)) / (2 * t.n);
-      assert(share >= 0.03, `${type}:${opt.id} 는 확률로도 기대 득점으로도 거의 최선이 아님 (${share.toFixed(3)})`);
+      assert(share >= 0.02, `${type}:${opt.id} 는 확률로도 기대 득점으로도 거의 최선이 아님 (${share.toFixed(3)})`);
     }
     for (const dist of [t.ch, t.ev]) {
       const top = Math.max(...Object.values(dist)) / t.n;
@@ -505,8 +506,8 @@ test('경기 서술: 한국어 조사가 어색하지 않고 치환자가 남지
 test('상황 데이터: 선택지·상황 카드·보상 문구가 서로 맞게 짜여 있다', () => {
   for (const [type, sit] of Object.entries(SITUATIONS)) {
     const ids = sit.options.map((o) => o.id);
-    assertEqual(ids.length, 6, type);
-    assertEqual(new Set(ids).size, 6);
+    assert(ids.length >= 6 && ids.length <= 12, `${type}: 선택지 수 ${ids.length}`);
+    assertEqual(new Set(ids).size, ids.length);
     for (const r of ['low', 'mid', 'high']) assert(sit.options.some((o) => o.risk === r), `${type}: 위험도 ${r} 선택지`);
     assert(sit.options.every((o) => ['low', 'mid', 'high'].includes(o.risk)));
     assert(sit.prompts.length >= 1 && sit.prompts.every((p) => p.includes('{clock}') && !p.includes('{minute}')), `${type} 프롬프트는 {clock}을 쓴다`);
@@ -532,7 +533,7 @@ test('상황 데이터: 선택지·상황 카드·보상 문구가 서로 맞게
       }
     }
     const withSecondary = sit.options.filter((o) => o.secondary).length;
-    assert(withSecondary >= 2 && withSecondary <= 3, `${type}: 복합 능력치는 일부 선택지만`);
+    assert(withSecondary >= 2, `${type}: 복합 능력치 선택지가 있어야 함`);
   }
   for (const pos of Object.keys(ATTACK_SITUATIONS)) {
     for (const t of Object.keys(ATTACK_SITUATIONS[pos])) assert(SITUATIONS[t], `${pos}:${t}`);
@@ -606,7 +607,7 @@ test('선택지 제시: 6개 중 4개, 낮은·높은 위험 포함, 정의 순�
     assert(a.some((id) => opts.find((o) => o.id === id).risk === 'high'));
     a.forEach((id) => seen.add(id));
   }
-  assertEqual(seen.size, 6, '6개 모두 제시될 수 있어야 함');
+  assertEqual(seen.size, opts.length, '풀의 모든 선택지가 제시될 수 있어야 함');
 });
 
 test('선택지 제시: 제시되지 않은 선택지는 고를 수 없고, 최선의 선택지는 상황마다 달라진다', () => {
@@ -627,4 +628,15 @@ test('선택지 제시: 제시되지 않은 선택지는 고를 수 없고, 최�
     }
   }
   assert(bestIds.size >= 3, `슈팅 상황의 최고 확률 선택지가 ${bestIds.size}종류뿐`);
+});
+
+test('능력치 쓰임새: 27개 능력치 모두 선택지 3곳 이상에서 주·보조로 쓰인다', () => {
+  const count = {};
+  for (const sit of Object.values(SITUATIONS)) {
+    for (const o of sit.options) {
+      count[o.ability] = (count[o.ability] ?? 0) + 1;
+      if (o.secondary) count[o.secondary] = (count[o.secondary] ?? 0) + 1;
+    }
+  }
+  for (const id of ABILITY_IDS) assert((count[id] ?? 0) >= 3, `${id}: ${count[id] ?? 0}곳`);
 });

@@ -71,7 +71,7 @@ function zoneOf(side, stage, narr) {
   return [side === 'home' ? depth : 5 - depth, narr.int(0, 2)];
 }
 
-function emit(m, kind, text, at, zone) {
+function emit(m, kind, text, at, zone, tag = null) {
   const last = m.events[m.events.length - 1];
   m.events.push({
     minute: at.minute,
@@ -81,6 +81,7 @@ function emit(m, kind, text, at, zone) {
     text,
     score: [m.score.home, m.score.away],
     zone: zone || (last ? last.zone : [2, 1]),
+    ...(tag ? { tag } : {}), // 'subIn' 교체 투입 / 'subOff' 감독 교체 (화면의 출전 표시용)
   });
 }
 
@@ -269,7 +270,7 @@ export function advance(m, player, rng, narr = rng) {
       if (!m.entered && phase.minute >= m.subIn) {
         m.entered = true;
         m.subIn = phase.minute;
-        emit(m, 'info', fill(narr.pick(C.subIn), vars(m, player)), timeOf(phase));
+        emit(m, 'info', fill(narr.pick(C.subIn), vars(m, player)), timeOf(phase), null, 'subIn');
       }
       if (!phase.stoppage) maybeInterrupt(m, player, phase, narr);
       const pending = playPhase(m, player, rng, narr);
@@ -352,6 +353,7 @@ export function describeOptions(m, player) {
       id: opt.id,
       label: opt.label,
       hint: opt.hint,
+      risk: opt.risk,
       abilityId: opt.ability,
       abilityName: ABILITY_BY_ID[opt.ability].name,
       abilityValue: player.abilities[opt.ability],
@@ -414,7 +416,7 @@ export function resolveOption(m, player, optionId, rng, narr = rng) {
     && rng.next() < B.chance;
   if (benched) {
     m.subOff = { ...at };
-    emit(m, 'info', fill(narr.pick(C.benchOff), vars(m, player)), at);
+    emit(m, 'info', fill(narr.pick(C.benchOff), vars(m, player)), at, null, 'subOff');
   }
 
   const bonus = sumMods(mods);

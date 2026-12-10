@@ -8,8 +8,9 @@ import { BODY_RULES } from '../data/rules.js';
 import { SITUATIONS } from '../data/matchActions.js';
 import { createCareer, FOCUSES, INTENSITIES } from './careerInit.js';
 import { CLUB_BY_ID } from '../data/leagues.js';
+import { marketSalary } from './contract.js';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 /** 난수 영역. 영역별로 상태를 따로 저장해, 한 영역의 소비가 다른 영역에 영향을 주지 않게 한다. */
 export const RNG_DOMAINS = ['playerCreation', 'match', 'growth', 'event'];
@@ -44,6 +45,24 @@ export const MIGRATIONS = {
     const player = { ...d.player, stats: { ...d.player.stats, starts: d.player.stats.starts ?? 0 }, freePoints: d.player.freePoints ?? 0 };
     const career = d.career ?? createCareer(player, createRng(deriveSeed(d.masterSeed, 'career')));
     return { ...d, schemaVersion: 5, match: null, player, career };
+  },
+  // v5 → v6: 계약·이적·월말 결산·K리그2 가 생긴다. 프로 나이인데 계약이 없으면 현재 구단과 2년 계약으로 맞춘다.
+  5: (d) => {
+    const c = d.career;
+    const player = { ...d.player, transfers: d.player.transfers ?? [] };
+    if (!player.contract && player.age >= 19 && c.phase !== 'retired' && player.abilities && POSITIONS[player.position]) {
+      const salary = marketSalary(player, c.clubId);
+      player.contract = { clubId: c.clubId, years: 2, salary };
+      player.salary = salary;
+    }
+    const career = {
+      ...c,
+      offers: c.offers ?? null,
+      summary: c.summary ?? null,
+      earnings: c.earnings ?? 0,
+      season: { ...c.season, clubIds: c.season.clubIds ?? [c.clubId] },
+    };
+    return { ...d, schemaVersion: 6, player, career };
   },
 };
 
@@ -183,6 +202,23 @@ function careerErrors(c, s) {
     else if (c.phase !== 'month') e.push('월 진행 계획은 month 단계에서만 가능');
   }
   if (c.phase === 'review' && !isObject(c.review)) e.push('career.review 없음');
+  if (typeof c.earnings !== 'number' || c.earnings < 0) e.push('career.earnings 오류');
+  if (c.summary !== null && !isObject(c.summary)) e.push('career.summary 오류');
+  if (isObject(c.season) && !Array.isArray(c.season.clubIds)) e.push('career.season.clubIds 오류');
+  if (c.offers !== null) {
+    const o = c.offers;
+    if (!isObject(o) || typeof o.mandatory !== 'boolean' || !Array.isArray(o.list) || o.list.length === 0) e.push('career.offers 오류');
+    else {
+      for (const x of o.list) {
+        if (!isObject(x) || !CLUB_BY_ID[x.clubId] || !Number.isInteger(x.years) || x.years < 1 || !Number.isInteger(x.salary) || x.salary <= 0) e.push('제안 항목 오류');
+      }
+    }
+  }
+  const pc = s.player && s.player.contract;
+  if (pc !== null && pc !== undefined) {
+    if (!isObject(pc) || !CLUB_BY_ID[pc.clubId] || !Number.isInteger(pc.years) || pc.years < 0 || !Number.isInteger(pc.salary) || pc.salary < 0) e.push('계약 정보 오류');
+  }
+  if (s.player && !Array.isArray(s.player.transfers)) e.push('이적 기록 오류');
   if (c.phase === 'retired' && !isObject(c.retired)) e.push('career.retired 없음');
   const playing = isObject(c.plan) && Array.isArray(c.plan.fixtures) && c.plan.fixtures.some((f) => f.status === 'playing');
   if (s.match && c.phase !== 'month') e.push('월 단계가 아닌데 경기가 있습니다.');

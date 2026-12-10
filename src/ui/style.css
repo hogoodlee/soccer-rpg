@@ -425,3 +425,164 @@ input[type="range"]::-moz-range-thumb {
 .hist2 .hn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bench-note { margin-top: 8px; padding: 9px 12px; background: #5a2a22; border-left: 4px solid #e5604f; font-size: 15px; }
 @media (min-width: 900px) { .sched { max-width: 680px; } }
+
+/* ======================================================================
+   7단계: 상태 패널, 일정 2열, 선택지 카드 축소, 결산 창, 글꼴
+   ====================================================================== */
+:root { --strong: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+
+/* 굵은 글씨는 획이 뭉치지 않는 고딕 700, 큰 제목에만 Black Han Sans */
+b, strong, .ab-txt, .kv .v, .btn, .seg button, .nav button, .sp-stat b, .offer-club, .o-head b,
+.ag h2, .sched-sec h2, .match h2, .panel h2, .modal h2, .modal h3, .sit h2, .final h2, .result h2 {
+  font-family: var(--strong); font-weight: 700;
+}
+.ag h2, .sched-sec h2, .match h2, .panel h2 { font-size: 17px; letter-spacing: -0.01em; }
+.nav button { font-size: 16px; }
+.btn { font-size: 16px; }
+.btn.wide { font-size: 17px; }
+.ab-val, .o-chance, .score, .clock, .plv b, .tn, .tg, .rank b, .bd-sum b, .o-need b, .ev-min, .ev-score { font-family: var(--num); }
+.ab-name, .ab-d { font-weight: 500; }
+
+/* 상태 패널 (모바일: 위쪽 띠 / PC: 왼쪽 고정) */
+.phead { padding: calc(12px + env(safe-area-inset-top)) 16px 12px; }
+.phead::after { display: none; }
+.phead::before { display: none; }
+.sp-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.sp-club { font: 400 26px/1.1 var(--display); overflow-wrap: anywhere; }
+.sp-league { margin-top: 3px; color: var(--chalk); font-size: 14px; font-weight: 500; }
+.sp-who { margin-top: 1px; color: var(--dim); font-size: 13px; }
+.plv b { font-size: 36px; }
+.sp-lv { padding: 8px 0 0; }
+.sp-lv .lvbar-track { margin-top: 0; }
+.lvbar-txt { display: flex; justify-content: space-between; gap: 8px; margin-top: 3px; font-size: 12.5px; color: var(--dim); }
+.sp-fp { padding: 0 8px; background: var(--bib); color: var(--deep); font-weight: 700; border-radius: 3px; }
+.sp-id { display: none; }
+.sp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.sp-stat { display: grid; gap: 0; padding: 5px 8px; background: rgba(0, 0, 0, 0.2); border-left: 3px solid var(--faint); min-width: 0; }
+.sp-stat span { font-size: 11.5px; color: var(--dim); }
+.sp-stat b { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-stat.wide { display: none; }
+.sp-stat.c-veryGood, .sp-stat.c-good { border-left-color: var(--up, #7be0a4); }
+.sp-stat.c-bad { border-left-color: #e3a93f; }
+.sp-stat.c-veryBad { border-left-color: #e5604f; }
+.phead.compact .sp-grid, .phead.compact .sp-who { display: none; }
+.phead.compact .sp-club { font-size: 21px; }
+.phead.compact { padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: 8px; }
+.lvbar { padding: 0; }
+.ability-view > .lvbar { padding: 14px 16px 0; }
+.lvbar-track { height: 8px; background: var(--stripe-b); border: 1px solid var(--faint); }
+.lvbar-track i { display: block; height: 100%; background: var(--bib); }
+
+/* 일정 */
+.sched { gap: 14px; padding: 14px 16px 28px; }
+.sched-grid { display: grid; gap: 18px; }
+.col { display: grid; gap: 18px; align-content: start; min-width: 0; }
+.sched-date { font: 400 28px/1.1 var(--display); }
+.table li { grid-template-columns: 2em 1fr 3em 2.4em; padding: 6px 10px; }
+.tg { color: var(--dim); font-size: 14px; text-align: right; align-self: center; }
+.table li.us .tg { color: var(--deep); }
+.table li b { text-align: right; }
+.seg button { font-size: 15px; }
+.offers { padding: 12px; border: 2px solid var(--bib); background: rgba(244, 211, 94, 0.07); }
+.offer-list { display: grid; gap: 12px; margin-top: 10px; }
+.offer { padding: 12px; background: var(--stripe-a); border: 1px solid var(--faint); }
+.offer-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.offer-club { font-size: 18px; }
+.offer-lg { color: var(--dim); font-size: 13px; }
+.offer-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; margin-top: 8px; }
+.offer-facts li { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.offer-facts span { color: var(--dim); }
+.role-starter { color: var(--up, #7be0a4); }
+.role-bench, .role-reserve { color: var(--down, #ff8a7a); }
+.offer .btn.wide { margin-top: 10px; }
+
+/* 월말 결산 창 */
+.modal { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.62); }
+.modal-box { width: 100%; max-width: 420px; max-height: 88vh; overflow: auto; padding: 18px; background: var(--deep); border: 2px solid var(--line); display: grid; gap: 14px; --up: #7be0a4; --down: #ff8a7a; }
+.modal h2 { font-size: 22px; }
+.modal h3 { margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid var(--faint); font-size: 14px; color: var(--dim); }
+.gain-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; }
+.gain-list li { display: flex; justify-content: space-between; padding: 4px 8px; background: var(--stripe-a); }
+.gain-list li.up b { color: var(--up); }
+.gain-list li.down b { color: var(--down); }
+.mm-list li { padding: 4px 0; font-size: 15px; }
+.modal .btn.wide { margin-top: 0; }
+
+/* 출전 표시 */
+.role-badge { grid-column: 1 / -1; justify-self: center; margin-top: 2px; padding: 1px 12px; border-radius: 99px; font: 700 13px/1.6 var(--strong); border: 1px solid currentColor; }
+.role-badge.starter { background: var(--bib); border-color: var(--bib); color: var(--deep); }
+.role-badge.bench { color: var(--dim); }
+.role-badge.sub { color: #7be0a4; }
+.role-badge.off { color: #ff8a7a; }
+
+/* 선택지 카드 축소 + 선택 버튼 고정 */
+.match { gap: 14px; padding: 12px 14px 24px; }
+.opts { gap: 8px; margin-top: 10px; }
+.opt .face { gap: 2px; padding: 8px 12px; border: 2px solid var(--faint); }
+.o-head { align-items: center; gap: 8px; }
+.o-head b { font-size: 16px; }
+.o-risk { padding: 0 7px; border-radius: 3px; font-size: 11.5px; font-weight: 700; line-height: 1.6; color: var(--deep); }
+.o-risk.r-low { background: #7be0a4; }
+.o-risk.r-mid { background: var(--bib); }
+.o-risk.r-high { background: #ff8a7a; }
+.o-chance { margin-left: auto; font-size: 26px; }
+.o-hint { font-size: 13px; }
+.o-meta { padding-top: 0; border-top: 0; gap: 0 12px; font-size: 12.5px; color: var(--dim); }
+.o-abil { color: var(--tier, var(--t-average)); font-weight: 700; }
+.o-need b { font-size: 16px; }
+.o-more { display: none; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px dotted rgba(238, 240, 228, 0.3); }
+.opt .sr:checked + .face .o-more { display: grid; }
+.opt .sr:checked + .face .o-bd { display: block; }
+.confirm-bar { position: sticky; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 4; margin-top: 10px; padding: 12px 0 0; background: linear-gradient(to bottom, rgba(17, 47, 32, 0), var(--deep) 28%); }
+.confirm-bar .btn.wide { margin-top: 0; min-height: 52px; }
+.sit .prompt { font-size: 16.5px; line-height: 1.5; }
+.chip.zero, .o-bd li.zero b { color: var(--dim); }
+.o-bd li.zero { color: var(--dim); }
+
+/* 경기 기록: 스크롤 상자 */
+.logbox { max-height: 280px; overflow-y: auto; overscroll-behavior: contain; border: 2px solid var(--line); background: var(--stripe-a); }
+.logbox:focus-visible { outline: 3px solid var(--bib); }
+.logbox .evlog { border-top: 0; }
+.live-box { max-height: 52vh; }
+
+@media (min-width: 900px) {
+  .phead { padding: 28px 22px; }
+  .sp-club { font-size: 32px; }
+  .sp-who { display: none; }
+  .sp-id { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--faint); }
+  .sp-id .pname { font: 700 20px/1.2 var(--strong); }
+  .sp-id .pmeta { margin-top: 2px; font-size: 13px; }
+  .sp-grid { grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 18px; }
+  .sp-stat.wide { display: grid; grid-column: 1 / -1; }
+  .phead.compact .sp-grid, .phead.compact .sp-id { display: grid; }
+  .phead.compact .sp-id { display: flex; }
+  .phead.compact .sp-club { font-size: 32px; }
+  .phead.compact { padding: 28px 22px; }
+  .content { max-width: 940px; }
+  .sched { max-width: 940px; }
+  .sched-grid { grid-template-columns: 1fr 1fr; gap: 24px; }
+  .confirm-bar { bottom: 8px; }
+  .modal-box { max-width: 460px; }
+}
+@media (min-width: 900px) { .phead::before { display: block; } }
+
+/* 한 화면에 들어오도록 모바일 경기 화면을 더 조인다 */
+@media (max-width: 899px) {
+  .phead.compact .sp-league, .phead.compact .lvbar-txt { display: none; }
+  .phead.compact .sp-club { font-size: 18px; }
+  .phead.compact .plv b { font-size: 26px; }
+  .phead.compact { padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: 6px; }
+  .phead.compact .sp-lv { padding-top: 4px; }
+  .match { gap: 8px; padding: 8px 14px 16px; }
+  .board { padding: 6px 12px 8px; }
+  .board .score { font-size: 36px; }
+  .board .clock { font-size: 17px; }
+  .sit h2 { margin-bottom: 2px; font-size: 15px; }
+  .sit .prompt { font-size: 15.5px; line-height: 1.4; }
+  .ctx { margin-top: 4px; font-size: 13px; }
+  .opts { margin-top: 8px; gap: 6px; }
+  .opt .face { padding: 6px 12px; }
+  .o-chance { font-size: 24px; }
+  .confirm-bar { padding-top: 8px; }
+  .confirm-bar .btn.wide { min-height: 46px; }
+}

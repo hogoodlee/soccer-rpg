@@ -17,11 +17,33 @@ const scoreOf = (m) => [m.score.home, m.score.away];
 
 // ---------- 공용 조각 ----------
 
-function createBoard(m, score, clock) {
+const ROLE_BADGE = {
+  starter: ['starter', '선발 출전'],
+  bench: ['bench', '후보 · 교체 대기'],
+  sub: ['sub', '교체 출전'],
+  off: ['off', '감독 교체 아웃'],
+};
+
+/** 지금까지 보여 준 기록으로 선수의 출전 상태를 정한다. */
+function roleState(m, shownEvents) {
+  const off = shownEvents.some((e) => e.tag === 'subOff');
+  if (off) return 'off';
+  if (m.role === 'starter') return 'starter';
+  return shownEvents.some((e) => e.tag === 'subIn') ? 'sub' : 'bench';
+}
+
+function createBoard(m, score, clock, shownEvents = m.events) {
   const scoreEl = el('p', { class: 'score' });
   const clockEl = el('p', { class: 'clock' });
+  const badge = el('p', { class: 'role-badge' });
   const node = el('div', { class: 'board' },
-    el('p', { class: 'team' }, m.home.name), scoreEl, el('p', { class: 'team away' }, m.opponent.name), clockEl);
+    el('p', { class: 'team' }, m.home.name), scoreEl, el('p', { class: 'team away' }, m.opponent.name), clockEl, badge);
+  const setRole = (events) => {
+    const [kind, text] = ROLE_BADGE[roleState(m, events)];
+    badge.className = `role-badge ${kind}`;
+    badge.textContent = text;
+  };
+  setRole(shownEvents);
   const set = (sc, text, flash = false) => {
     scoreEl.textContent = `${sc[0]} : ${sc[1]}`;
     scoreEl.setAttribute('aria-label', `${sc[0]} 대 ${sc[1]}`);
@@ -33,7 +55,7 @@ function createBoard(m, score, clock) {
     }
   };
   set(score, clock);
-  return { node, set };
+  return { node, set, setRole };
 }
 
 /** 타임 바: 경기 시간이 흐르고, 득점·실점 지점에 표시가 남는다. */
@@ -75,6 +97,12 @@ function eventLog(events, { newestFirst, limit }) {
   return el('ol', { class: 'evlog', 'aria-label': '경기 기록' }, list.slice(0, limit).map((e) => eventLine(e)));
 }
 
+/** 전체 기록을 최신순으로 보여 주는 스크롤 상자 */
+function scrollLog(events) {
+  return el('div', { class: 'logbox', tabindex: 0, role: 'region', 'aria-label': '경기 기록 (스크롤)' },
+    eventLog(events, { newestFirst: true, limit: events.length }));
+}
+
 function markersFor(tl, events) {
   for (const e of events) if (e.kind === 'goal' || e.kind === 'concede') tl.addMarker(e);
 }
@@ -95,7 +123,7 @@ function watchView(state, actions, ui, rerender) {
   ui.shown = Math.min(ev.length, Math.max(ui.shown, m.seen));
 
   const first = ev[0];
-  const board = createBoard(m, [0, 0], clockText(first));
+  const board = createBoard(m, [0, 0], clockText(first), ev.slice(0, ui.shown));
   const tl = createTimeline();
   const feed = el('ol', { class: 'evlog live', role: 'log', 'aria-label': '경기 중계' });
   const speedBtn = el('button', { type: 'button', class: 'btn ctl' });
@@ -147,6 +175,7 @@ function watchView(state, actions, ui, rerender) {
     timer = setTimeout(() => { // 도착하면 줄이 나온다
       if (!alive) return;
       feed.prepend(eventLine(e, { fresh: true }));
+      board.setRole(ev.slice(0, ui.shown + 1));
       board.set(e.score, clockText(e), e.kind === 'goal' || e.kind === 'concede');
       if (e.kind === 'goal' || e.kind === 'concede') tl.addMarker(e);
       ui.shown++;
@@ -156,13 +185,19 @@ function watchView(state, actions, ui, rerender) {
   step();
 
   return el('div', { class: 'match watch' }, board.node, tl.node,
-    el('div', { class: 'ctls' }, speedBtn, skipBtn), feed);
+    el('div', { class: 'ctls' }, speedBtn, skipBtn), el('div', { class: 'logbox live-box' }, feed));
 }
 
 // ---------- 선택 상황 ----------
 
+/** 보정 정렬: + 가 먼저(큰 순), 그다음 - (절댓값 큰 순). 0 은 맨 뒤. */
+const byBonus = (a, b) => {
+  const rank = (v) => (v > 0 ? 0 : v < 0 ? 1 : 2);
+  return rank(a.value) - rank(b.value) || Math.abs(b.value) - Math.abs(a.value);
+};
+
 function chip(mod) {
-  return el('span', { class: `chip ${mod.value > 0 ? 'up' : 'down'}` }, `${mod.label} ${formatSigned(mod.value)}`);
+  return el('span', { class: `chip ${mod.value > 0 ? 'up' : mod.value < 0 ? 'down' : 'zero'}` }, `${mod.label} ${formatSigned(mod.value)}`);
 }
 
 function rewardLine(label, info, kind, good) {
@@ -172,11 +207,11 @@ function rewardLine(label, info, kind, good) {
 }
 
 function breakdown(o) {
-  const rows = o.mods.map((x) => {
+  const rows = o.mods.slice().sort(byBonus).map((x) => {
     let label = x.label;
     if (x.id === 'ability') label = `${x.label} ${o.abilityValue}`;
     else if (x.id === 'secondary') label = `${x.label} ${o.secondary.value} (보조)`;
-    return el('li', { class: x.value > 0 ? 'up' : x.value < 0 ? 'down' : '' },
+    return el('li', { class: x.value > 0 ? 'up' : x.value < 0 ? 'down' : 'zero' },
       el('span', {}, label), el('b', {}, formatSigned(x.value)));
   });
   return el('span', { class: 'o-bd' },
@@ -185,25 +220,29 @@ function breakdown(o) {
       `보정 합계 ${formatSigned(o.bonus)} · 난이도 ${o.dc} → 주사위 `, el('b', {}, String(o.need)), ' 이상'));
 }
 
+const RISK_LABEL = { low: '안전', mid: '보통', high: '모험' };
+
+/** 선택지 카드: 평소에는 이름·확률·한 줄 설명만, 고르면 보상과 보정 내역이 펼쳐진다. */
 function optionCard(o, onPick) {
   const input = el('input', { class: 'sr', type: 'radio', name: 'opt', value: o.id, onchange: () => onPick(o) });
-  const extra = o.mods.filter((x) => x.id !== 'ability').sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, 2);
+  const chips = o.mods.filter((x) => x.id !== 'ability' && x.value !== 0).sort(byBonus).slice(0, 3);
   const urgent = o.ratingMul > 1 ? el('span', { class: 'o-urg' }, `평점 ×${o.ratingMul}`) : null;
+  const abil = `${o.abilityName} ${o.abilityValue}${o.secondary ? ` + ${o.secondary.name} ${o.secondary.value}` : ''}`;
   const face = el('span', { class: 'face' },
     el('span', { class: 'o-head' },
       el('b', {}, o.label),
+      el('span', { class: `o-risk r-${o.risk}` }, RISK_LABEL[o.risk] ?? ''),
       el('span', { class: 'o-chance', 'aria-label': `성공 확률 ${formatPercent(o.chance)}` }, formatPercent(o.chance))),
     el('small', { class: 'o-hint' }, o.hint),
-    el('span', { class: 'o-reward' },
-      rewardLine('성공', o.reward.success, o.reward.kind, true),
-      rewardLine('실패', o.reward.fail, o.reward.kind, false)),
     el('span', { class: 'o-meta' },
-      el('span', { class: `o-abil t-${tierOf(o.abilityValue).id}` },
-        el('span', { class: 'an' }, o.abilityName), el('span', { class: 'val' }, String(o.abilityValue))),
-      o.secondary ? el('span', { class: 'o-sec' }, `+ ${o.secondary.name} ${o.secondary.value}`) : null,
+      el('span', { class: `o-abil t-${tierOf(o.abilityValue).id}` }, abil),
       el('span', { class: 'o-need' }, '주사위 ', el('b', {}, String(o.need)), ' 이상')),
-    el('span', { class: 'o-chips' }, extra.map(chip), urgent),
-    breakdown(o));
+    el('span', { class: 'o-more' },
+      el('span', { class: 'o-reward' },
+        rewardLine('성공', o.reward.success, o.reward.kind, true),
+        rewardLine('실패', o.reward.fail, o.reward.kind, false)),
+      el('span', { class: 'o-chips' }, chips.map(chip), urgent),
+      breakdown(o)));
   return { input, node: el('label', { class: 'opt' }, input, face) };
 }
 
@@ -241,8 +280,8 @@ function situationView(state, actions, ui, rerender) {
       el('ul', { class: 'ctx' }, pending.contexts.map((c) => el('li', {}, c.desc))),
       pending.urgency ? el('p', { class: 'urgent' }, pending.urgency.label) : null,
       el('div', { class: 'opts', role: 'radiogroup', 'aria-label': '행동 선택' }, cards.map((c) => c.node)),
-      confirm),
-    el('section', {}, el('h2', {}, '지금까지'), eventLog(m.events, { newestFirst: true, limit: 6 })));
+      el('div', { class: 'confirm-bar' }, confirm)),
+    el('section', {}, el('h2', {}, '지금까지'), scrollLog(m.events)));
 }
 
 // ---------- 판정 결과 ----------
@@ -271,7 +310,7 @@ function resultView(state, actions, ui, rerender) {
     el('p', { class: 'calc' },
       '주사위 ', el('b', {}, String(r.die)), ` ${formatSigned(r.bonus)} = `, el('b', {}, String(r.total)),
       ` / 필요 ${r.need} 이상 (난이도 ${r.dc})`),
-    el('p', { class: 'chips' }, r.mods.map(chip)),
+    el('p', { class: 'chips' }, r.mods.filter((x) => x.value !== 0).sort(byBonus).map(chip)),
     el('p', { class: `verdict ${r.success ? 'ok' : 'no'}` }, verdict),
     el('p', { class: 'story' }, r.text),
     r.benched ? el('p', { class: 'bench-note' }, '감독이 부진을 이유로 교체를 결정했습니다. 이후 경기는 벤치에서 지켜봅니다.') : null,
@@ -326,7 +365,8 @@ function resultView(state, actions, ui, rerender) {
     el('section', { class: 'result' },
       el('h2', {}, `${r.title}: ${r.optionLabel}`),
       el('div', { class: 'stage' }, die, tapHint),
-      reveal));
+      reveal),
+    el('section', {}, el('h2', {}, '지금까지'), scrollLog(m.events)));
 }
 
 // ---------- 경기 종료 ----------
@@ -351,7 +391,7 @@ function finishedView(state, actions, rerender) {
         kvRow('획득 경험치', `+${r.exp}`),
         r.levels && r.levels.length ? kvRow('레벨 업', `Lv ${r.levels[r.levels.length - 1]}${r.points ? ` · 자유 포인트 +${r.points}` : ''}`) : null),
       el('button', { type: 'button', class: 'btn primary wide', onclick: () => { if (actions.finishMatch()) rerender(); } }, '경기 마치기')),
-    el('section', {}, el('h2', {}, '경기 기록'), eventLog(m.events, { newestFirst: false, limit: 200 })));
+    el('section', {}, el('h2', {}, '경기 기록'), scrollLog(m.events)));
 }
 
 export function createMatchScreen({ state, ui, actions, rerender }) {

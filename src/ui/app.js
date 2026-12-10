@@ -3,7 +3,7 @@
 import { createNewGame, serialize, deserialize } from '../engine/save.js';
 import { createStorage } from '../engine/storage.js';
 import { chooseOption, continueMatch, markSeen } from '../engine/match.js';
-import { playMonth, finishManualMatch, autoSeason, setTraining, startNextSeason, retire } from '../engine/career.js';
+import { playMonth, finishManualMatch, autoSeason, setTraining, startNextSeason, retire, respondOffer, ackSummary } from '../engine/career.js';
 import { spendFreePoint } from '../engine/level.js';
 import { el } from './dom.js';
 import { createCreateScreen } from './createScreen.js';
@@ -111,6 +111,8 @@ export function mountApp(root) {
     setTraining: (opts) => matchAction((s) => setTraining(s, opts)),
     nextSeason: () => matchAction((s) => startNextSeason(s)),
     retire: () => matchAction((s) => retire(s, '선택')),
+    respondOffer: (i) => matchAction((s) => respondOffer(s, i)),
+    ackSummary: () => matchAction((s) => ackSummary(s)),
     spendPoint: (id) => matchAction((s) => spendFreePoint(s.player, id)),
   };
 

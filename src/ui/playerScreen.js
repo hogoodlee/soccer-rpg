@@ -3,14 +3,16 @@
 import { el } from './dom.js';
 import { POSITIONS } from '../data/positions.js';
 import { BODY_RULES } from '../data/rules.js';
-import { pitchSvg } from './createScreen.js';
 import { likelyRole, ROLE_LABEL, conditionFromFatigue } from '../engine/career.js';
 import { teamRating, leagueName, isYouth } from '../engine/careerInit.js';
 import { MAX_LEVEL } from '../engine/level.js';
-import { COND_LABEL } from './scheduleScreen.js';
+import { COND_LABEL, createStatusPanel } from './statusPanel.js';
+import { createSummaryModal } from './summaryModal.js';
+import { formatSalary } from '../engine/career.js';
+import { CLUB_BY_ID } from '../data/leagues.js';
 import { createAbilityView } from './abilityView.js';
 import { createMatchScreen } from './matchScreen.js';
-import { playerSummary, starGrade, formatSavedAt, averageRating, FOOT_LABEL, NATION_LABEL } from './format.js';
+import { starGrade, formatSavedAt, averageRating, FOOT_LABEL, NATION_LABEL } from './format.js';
 
 const TABS = [['abilities', '능력치'], ['match', '일정'], ['profile', '프로필'], ['settings', '저장']];
 
@@ -28,14 +30,17 @@ function profileView(state) {
   const s = p.stats;
   const youth = isYouth(p.age);
   const rating = teamRating(c.clubId, youth);
+  const transfers = p.transfers.map((t) => [`${t.year}년 ${t.month}월`, `${CLUB_BY_ID[t.from].short} → ${CLUB_BY_ID[t.to].short}`]);
   const groups = [
     ['기본 정보', [
       ['포지션', POSITIONS[p.position].name], ['나이', `${p.age}세`], ['키', `${p.heightCm}cm`], ['몸무게', `${p.weightKg}kg`],
       ['체형', BODY_RULES.bodyTypes[p.bodyType].label], ['주발', FOOT_LABEL[p.preferredFoot] ?? p.preferredFoot],
       ['국적', NATION_LABEL[p.nationality] ?? p.nationality]]],
     ['소속', [
-      ['소속팀', p.team ?? '무소속'], ['리그', leagueName(youth)], ['팀 전력', String(rating)],
-      ['예상 역할', c.phase === 'retired' ? '은퇴' : ROLE_LABEL[likelyRole(p, rating)]], ['계약', p.contract ? '있음' : '없음']]],
+      ['소속팀', p.team ?? '무소속'], ['리그', leagueName(c.clubId, youth)], ['팀 전력', String(rating)],
+      ['예상 역할', c.phase === 'retired' ? '은퇴' : ROLE_LABEL[likelyRole(p, rating, youth)]],
+      ['연봉', p.contract ? formatSalary(p.contract.salary) : '-'], ['계약 기간', p.contract ? `${p.contract.years}시즌 남음` : youth ? '유소년' : '없음'],
+      ['누적 수입', formatSalary(c.earnings)]]],
     ['성장 상태', [
       ['레벨', `Lv ${p.level}${p.level >= MAX_LEVEL ? ' (최고)' : ''}`], ['자유 포인트', `${p.freePoints}개`],
       ['피로도', String(Math.round(c.fatigue))], ['컨디션', COND_LABEL[conditionFromFatigue(c.fatigue)]],
@@ -44,6 +49,7 @@ function profileView(state) {
       ['시즌', `${c.history.length + (c.phase === 'retired' ? 0 : 1)}시즌째`], ['출장', `${s.appearances}경기 (선발 ${s.starts ?? 0})`],
       ['출전 시간', `${s.minutes}분`], ['득점', `${s.goals}골`], ['도움', `${s.assists}개`], ['평균 평점', averageRating(s)]]],
   ];
+  if (transfers.length) groups.push(['이적 기록', transfers]);
   return el('div', { class: 'ability-view profile-view' },
     el('div', { class: 'groups' }, groups.map(([title, rows]) =>
       el('section', { class: 'ag' }, el('h2', {}, title), el('ol', {}, rows.map(([k, v]) => pRow(k, v)))))));
@@ -53,11 +59,12 @@ function profileView(state) {
  * @param {{ state:object, ui:{tab:string, animateResult:boolean}, actions:object }} args
  * actions: openNewGame, exportSave, importFile(file), clearAutosave, storageInfo,
  *          chooseOption(id), continueMatch, markSeen, finishMatch, playMonth(manual), autoSeason,
- *          setTraining(opts), nextSeason, retire, spendPoint(id)   (동작은 성공하면 true)
+ *          setTraining(opts), nextSeason, retire, spendPoint(id), respondOffer(index|null), ackSummary   (동작은 성공하면 true)
  */
 export function createPlayerScreen({ state, ui, actions }) {
   const p = state.player;
   const content = el('section', { class: 'content' });
+  const root = el('main', { class: 'player' });
   const navButtons = new Map();
 
   function settingsView() {
@@ -90,7 +97,7 @@ export function createPlayerScreen({ state, ui, actions }) {
   function showTab(id) {
     if (ui.stopPlayback) ui.stopPlayback(); // 경기 중계 재생은 다른 화면으로 가면 멈춘다
     ui.tab = id;
-    fillHead(); // 레벨·나이는 진행에 따라 바뀐다
+    refreshChrome(); // 레벨·소속·피로 등은 진행에 따라 바뀐다
     for (const [tid, b] of navButtons) {
       if (tid === id) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
@@ -110,18 +117,23 @@ export function createPlayerScreen({ state, ui, actions }) {
     nav.append(b);
   }
 
-  const head = el('header', { class: 'phead' });
-  function fillHead() {
-    head.replaceChildren(
-      el('div', { class: 'phead-top' },
-        el('h1', { class: 'pname' }, p.name),
-        el('p', { class: 'plv' }, el('span', {}, 'Lv'), el('b', {}, String(p.level)))),
-      el('p', { class: 'ptag' },
-        el('span', { class: 'ptag-pitch', html: pitchSvg(p.position) }),
-        el('span', {}, POSITIONS[p.position].name)),
-      el('p', { class: 'pmeta' }, playerSummary(p)));
+  let head = createStatusPanel(state);
+  root.append(head, nav, content);
+  let modal = null;
+  function refreshChrome() {
+    const fresh = createStatusPanel(state, { compact: ui.tab === 'match' && !!state.match });
+    head.replaceWith(fresh);
+    head = fresh;
+    // 월말 결산 창: 확인할 때까지, 경기 중이 아닐 때 보여 준다.
+    if (modal) { modal.remove(); modal = null; }
+    if (state.career.summary && !state.match) {
+      modal = createSummaryModal(state.career.summary, () => {
+        if (actions.ackSummary()) { modal.remove(); modal = null; }
+      });
+      root.append(modal);
+    }
   }
 
   showTab(ui.tab);
-  return el('main', { class: 'player' }, head, nav, content);
+  return root;
 }
