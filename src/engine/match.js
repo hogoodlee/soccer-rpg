@@ -152,6 +152,20 @@ export function urgencyOf(m, situationType, minute, half) {
   return null;
 }
 
+/** 선택지 풀에서 offerCount개를 뽑는다. 위험이 낮은 것과 높은 것은 하나씩 반드시 포함하고, 정의 순서를 유지한다. */
+export function pickOffered(rng, options, count = R.offerCount) {
+  const idx = options.map((_, i) => i);
+  const take = (list) => list.splice(rng.int(0, list.length - 1), 1)[0];
+  const chosen = [];
+  for (const risk of ['low', 'high']) {
+    const pool = idx.filter((i) => options[i].risk === risk && !chosen.includes(i));
+    if (pool.length > 0) chosen.push(take(pool));
+  }
+  const rest = idx.filter((i) => !chosen.includes(i));
+  while (chosen.length < Math.min(count, options.length)) chosen.push(take(rest));
+  return chosen.sort((a, b) => a - b).map((i) => options[i].id);
+}
+
 function makePending(m, player, rng, narr, type, side, base) {
   const sit = SITUATIONS[type];
   const phase = m.phases[m.index];
@@ -159,9 +173,11 @@ function makePending(m, player, rng, narr, type, side, base) {
     const c = weighted(rng, f.choices, (x) => x.weight);
     return { factor: f.id, id: c.id, chip: c.chip, desc: c.desc, adj: { ...c.adj } };
   });
+  const offered = pickOffered(rng, sit.options);
   const at = timeOf(phase);
   return {
     situation: type,
+    offered,
     title: sit.title,
     phaseIndex: m.index,
     ...at,
@@ -315,7 +331,7 @@ export function describeOptions(m, player) {
     const p = goalChance(m, pending, o);
     return { gist: o.gist, pct: p > 0 && p < 1 ? Math.round(p * 100) : null };
   };
-  return sit.options.map((opt) => {
+  return sit.options.filter((o) => pending.offered.includes(o.id)).map((opt) => {
     const mods = optionMods(m, player, pending, opt);
     const bonus = sumMods(mods);
     return {
@@ -341,7 +357,7 @@ export function describeOptions(m, player) {
 export function resolveOption(m, player, optionId, rng, narr = rng) {
   const pending = m.pending;
   if (!pending) throw new Error('선택할 상황이 없습니다.');
-  const opt = SITUATIONS[pending.situation].options.find((o) => o.id === optionId);
+  const opt = SITUATIONS[pending.situation].options.find((o) => o.id === optionId && pending.offered.includes(o.id));
   if (!opt) throw new Error(`알 수 없는 선택지: ${optionId}`);
 
   const mods = optionMods(m, player, pending, opt);

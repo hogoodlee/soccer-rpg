@@ -7,7 +7,7 @@ import { POSITIONS } from '../data/positions.js';
 import { BODY_RULES } from '../data/rules.js';
 import { SITUATIONS } from '../data/matchActions.js';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** 난수 영역. 영역별로 상태를 따로 저장해, 한 영역의 소비가 다른 영역에 영향을 주지 않게 한다. */
 export const RNG_DOMAINS = ['playerCreation', 'match', 'growth', 'event'];
@@ -35,6 +35,8 @@ export const MIGRATIONS = {
   },
   // v2 → v3: 경기 구조(전·후반, 추가시간, 중계 기록)가 바뀌어 진행 중이던 경기는 버린다. 선수와 기록은 그대로.
   2: (d) => ({ ...d, schemaVersion: 3, match: null }),
+  // v3 → v4: 선택지가 상황마다 6개 풀에서 4개씩 제시되는 구조로 바뀌어 진행 중이던 경기는 버린다.
+  3: (d) => ({ ...d, schemaVersion: 4, match: null }),
 };
 
 /**
@@ -140,7 +142,7 @@ function matchErrors(m) {
   if (!isObject(m.stats)) errors.push('match.stats 오류');
   if (typeof m.finished !== 'boolean') errors.push('match.finished 오류');
   if (m.pending !== null && !(isObject(m.pending) && m.pending.situation in SITUATIONS && isInt(m.pending.phaseIndex)
-    && Array.isArray(m.pending.contexts) && typeof m.pending.prompt === 'string')) {
+    && Array.isArray(m.pending.contexts) && Array.isArray(m.pending.offered) && typeof m.pending.prompt === 'string')) {
     errors.push('match.pending 오류');
   }
   if (m.lastResult !== null && !isObject(m.lastResult)) errors.push('match.lastResult 오류');

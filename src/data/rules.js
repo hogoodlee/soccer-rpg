@@ -60,6 +60,7 @@ export const MATCH_RULES = {
   opponentRating: [45, 65], // 상대 팀 전력 범위
   dcPerRatingGap: 8, // 상대 전력이 8 높을 때마다 판정 보정 -1
   fitBonus: { good: 2, neutral: 0, bad: -2 }, // 포지션 적합성 고정 보정 (0으로 바꾸면 포지션 보정이 사라진다)
+  offerCount: 4, // 한 상황에서 제시하는 선택지 수 (풀은 상황마다 6개)
   secondaryCap: 1, // 보조 능력치 보정의 최대 폭(±)
   // 경기 흐름에 따른 긴장 구간: 해당 시각 이후 평점 변동이 커진다
   urgency: { chaseMinute: 70, protectMinute: 75, ratingMul: 1.5 },

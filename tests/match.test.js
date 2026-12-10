@@ -6,7 +6,7 @@ import {
 } from '../src/engine/save.js';
 import {
   createMatch, startMatch, chooseOption, continueMatch, dismissMatch, describeOptions, markSeen,
-  resolveOption, goalChance, urgencyOf, stoppageMinutes, josa, goalRate,
+  resolveOption, goalChance, urgencyOf, stoppageMinutes, josa, goalRate, pickOffered,
 } from '../src/engine/match.js';
 import { SITUATIONS, ATTACK_SITUATIONS } from '../src/data/matchActions.js';
 import { COMMENTARY } from '../src/data/commentary.js';
@@ -259,10 +259,13 @@ test('선택지: 보정 목록의 합 = 보정 총합, 확률·필요 주사위�
       const s = toFirstPending(position, seed);
       const m = s.match;
       const opts = describeOptions(m, s.player);
-      assertEqual(opts.length, 3);
+      assertEqual(opts.length, R.offerCount);
+      assertDeepEqual(opts.map((o) => o.id), m.pending.offered);
       const sit = SITUATIONS[m.pending.situation];
-      opts.forEach((o, i) => {
-        const def = sit.options[i];
+      assert(opts.some((o) => sit.options.find((x) => x.id === o.id).risk === 'low'), '낮은 위험 선택지 포함');
+      assert(opts.some((o) => sit.options.find((x) => x.id === o.id).risk === 'high'), '높은 위험 선택지 포함');
+      opts.forEach((o) => {
+        const def = sit.options.find((x) => x.id === o.id);
         assertEqual(o.id, def.id);
         assertEqual(o.dc, def.dc);
         assertEqual(o.mods.reduce((a, x) => a + x.value, 0), o.bonus);
@@ -341,7 +344,7 @@ test('판정 결과: 주사위+보정 = 총합이고, 표시한 보정과 실제
   for (let seed = 1; seed <= 30; seed++) {
     const s = toFirstPending(['FW', 'MF', 'DF', 'GK'][seed % 4], seed);
     const opts = describeOptions(s.match, s.player);
-    const o = opts[seed % 3];
+    const o = opts[seed % opts.length];
     const r = chooseOption(s, o.id);
     assertDeepEqual(r.mods, o.mods);
     assertEqual(r.bonus, o.bonus);
@@ -395,7 +398,7 @@ test('선택지: 한 상황 안에서 늘 같은 선택지가 최선은 아니�
           const cb = best(opts);
           tally[key].ch[cb] = (tally[key].ch[cb] ?? 0) + 1;
           tally[key].ev[evBest] = (tally[key].ev[evBest] ?? 0) + 1;
-          chooseOption(s, opts[(seed + tally[key].n) % 3].id);
+          chooseOption(s, opts[(seed + tally[key].n) % opts.length].id);
         } else continueMatch(s);
       }
     }
@@ -501,14 +504,18 @@ test('경기 서술: 한국어 조사가 어색하지 않고 치환자가 남지
 test('상황 데이터: 선택지·상황 카드·보상 문구가 서로 맞게 짜여 있다', () => {
   for (const [type, sit] of Object.entries(SITUATIONS)) {
     const ids = sit.options.map((o) => o.id);
-    assertEqual(ids.length, 3, type);
+    assertEqual(ids.length, 6, type);
+    assertEqual(new Set(ids).size, 6);
+    for (const r of ['low', 'mid', 'high']) assert(sit.options.some((o) => o.risk === r), `${type}: 위험도 ${r} 선택지`);
+    assert(sit.options.every((o) => ['low', 'mid', 'high'].includes(o.risk)));
     assert(sit.prompts.length >= 1 && sit.prompts.every((p) => p.includes('{clock}') && !p.includes('{minute}')), `${type} 프롬프트는 {clock}을 쓴다`);
     assert(sit.factors.length >= 2, `${type} 상황 카드 조건은 2묶음 이상`);
     for (const f of sit.factors) {
       assert(f.choices.length >= 2);
       for (const c of f.choices) {
         assert(c.weight > 0 && c.chip && c.desc);
-        assertDeepEqual(Object.keys(c.adj).length === 0 ? ids.sort() : Object.keys(c.adj).sort(), ids.slice().sort());
+        for (const k of Object.keys(c.adj)) assert(ids.includes(k), `${type}: 알 수 없는 선택지 ${k}`);
+        assertEqual(Object.keys(c.adj).length === 0 || Object.keys(c.adj).length === ids.length, true, `${type}: 보정은 선택지 전체에 정의`);
         for (const v of Object.values(c.adj)) assert(Math.abs(v) <= 3, `${type} 보정 폭`);
       }
       // 각 조건 묶음은 선택지마다 다른 영향을 줘야 한다 (모두 같으면 의미 없음)
@@ -524,7 +531,7 @@ test('상황 데이터: 선택지·상황 카드·보상 문구가 서로 맞게
       }
     }
     const withSecondary = sit.options.filter((o) => o.secondary).length;
-    assert(withSecondary >= 1 && withSecondary < 3, `${type}: 복합 능력치는 일부 선택지만`);
+    assert(withSecondary >= 2 && withSecondary <= 3, `${type}: 복합 능력치는 일부 선택지만`);
   }
   for (const pos of Object.keys(ATTACK_SITUATIONS)) {
     for (const t of Object.keys(ATTACK_SITUATIONS[pos])) assert(SITUATIONS[t], `${pos}:${t}`);
@@ -546,7 +553,7 @@ test('중계 문구: 허용된 치환자만 쓰고, 풀이 충분하며, 경기 
   for (const it of COMMENTARY.interrupts) assert(it.stop > 0 && it.stop <= 2 && it.t);
 });
 
-test('세이브 마이그레이션 v2→v3: 진행 중이던 경기는 버리고 선수·기록은 유지한다', () => {
+test('세이브 마이그레이션 v2→v3→v4: 진행 중이던 경기는 버리고 선수·기록은 유지한다', () => {
   const s = newGame('MF', 31);
   playOut(s, best);
   dismissMatch(s);
@@ -582,4 +589,41 @@ test('세이브 검증: 경기 진행 상태가 모순이면 거부하고, 잘�
   const badCtx = clone(s);
   delete badCtx.match.pending.contexts;
   assert(validateSave(badCtx).length > 0);
+});
+
+test('선택지 제시: 6개 중 4개, 낮은·높은 위험 포함, 정의 순서 유지, 같은 시드면 같은 결과', () => {
+  const opts = SITUATIONS.shoot.options;
+  const seen = new Set();
+  for (let seed = 1; seed <= 200; seed++) {
+    const a = pickOffered(createRng(seed), opts);
+    assertDeepEqual(a, pickOffered(createRng(seed), opts));
+    assertEqual(a.length, 4);
+    assertEqual(new Set(a).size, 4);
+    const order = a.map((id) => opts.findIndex((o) => o.id === id));
+    assertDeepEqual(order, order.slice().sort((x, y) => x - y));
+    assert(a.some((id) => opts.find((o) => o.id === id).risk === 'low'));
+    assert(a.some((id) => opts.find((o) => o.id === id).risk === 'high'));
+    a.forEach((id) => seen.add(id));
+  }
+  assertEqual(seen.size, 6, '6개 모두 제시될 수 있어야 함');
+});
+
+test('선택지 제시: 제시되지 않은 선택지는 고를 수 없고, 최선의 선택지는 상황마다 달라진다', () => {
+  const s = toFirstPending('FW', 5);
+  const m = s.match;
+  const hidden = SITUATIONS[m.pending.situation].options.find((o) => !m.pending.offered.includes(o.id));
+  assertThrows(() => chooseOption(s, hidden.id));
+  const bestIds = new Set();
+  for (let seed = 1; seed <= 150; seed++) {
+    const g = newGame('FW', 100 + seed);
+    startMatch(g);
+    while (!g.match.finished) {
+      if (g.match.pending) {
+        const o = describeOptions(g.match, g.player);
+        if (g.match.pending.situation === 'shoot') bestIds.add(best(o));
+        chooseOption(g, o[0].id);
+      } else continueMatch(g);
+    }
+  }
+  assert(bestIds.size >= 3, `슈팅 상황의 최고 확률 선택지가 ${bestIds.size}종류뿐`);
 });
